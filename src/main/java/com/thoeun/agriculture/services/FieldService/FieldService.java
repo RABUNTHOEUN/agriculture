@@ -22,6 +22,8 @@ public class FieldService implements IFieldService {
 
     @Override
     public Field createField(Field field) {
+        // Ignore any client-supplied ID so create can't overwrite an existing row
+        field.setFieldId(null);
         Farm farm = farmService.getFarmById(field.getFarm().getFarmId());
         if (farm == null) {
             throw new ResourceNotFoundException("Farm not Fount!");

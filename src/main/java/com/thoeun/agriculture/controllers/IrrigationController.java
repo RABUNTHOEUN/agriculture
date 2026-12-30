@@ -62,7 +62,7 @@ public class IrrigationController {
     }
 
     @PutMapping("/{irrigationId}")
-    public ResponseEntity<ApiResponse> updateIrrigation(@PathVariable Long irrigationId, @RequestBody Irrigation irrigation) {
+    public ResponseEntity<ApiResponse> updateIrrigation(@PathVariable Long irrigationId, @Valid @RequestBody Irrigation irrigation) {
 
         try {
             Irrigation updatedIrrigation = irrigationService.updateIrrigation(irrigationId, irrigation);

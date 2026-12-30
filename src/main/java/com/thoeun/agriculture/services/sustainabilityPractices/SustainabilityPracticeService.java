@@ -20,6 +20,8 @@ public class SustainabilityPracticeService implements ISustainabilityPracticeSer
 
     @Override
     public SustainabilityPractices createSustainabilityPractices(SustainabilityPractices sustainabilityPractices) {
+        // Ignore any client-supplied ID so create can't overwrite an existing row
+        sustainabilityPractices.setPracticeId(null);
         Farm farm = farmService.getFarmById(sustainabilityPractices.getFarm().getFarmId());
         if (farm == null) {
             throw new ResourceNotFoundException("Farm Not Found!");
@@ -27,6 +29,7 @@ public class SustainabilityPracticeService implements ISustainabilityPracticeSer
         if (sustainabilityPracticesRepository.existsByPracticeName(sustainabilityPractices.getPracticeName())) {
             throw new AlreadyExistsException("SustainabilityPractices with the same practice name already exists in this SustainabilityPractices!");
         }
+        sustainabilityPractices.setFarm(farm);
         return sustainabilityPracticesRepository.save(sustainabilityPractices);
     }
 

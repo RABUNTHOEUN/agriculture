@@ -20,13 +20,13 @@ public class LivestockService implements ILivestockService {
 
     @Override
     public Livestock createLivestock(Livestock livestock) {
+        // Ignore any client-supplied ID so create can't overwrite an existing row
+        livestock.setLivestockId(null);
         Farm farm = farmService.getFarmById(livestock.getFarm().getFarmId());
         if (farm == null) {
             throw  new ResourceNotFoundException("Farm Not Found!");
         }
-        if (livestockRepository.existsByanimalType(livestock.getAnimalType())) {
-            throw new AlreadyExistsException("Livestock with the same name already exists in this livestock!");
-        }
+        livestock.setFarm(farm);
         return livestockRepository.save(livestock);
     }
 

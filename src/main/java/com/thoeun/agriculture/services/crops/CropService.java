@@ -21,6 +21,8 @@ public class CropService implements ICropService{
 
     @Override
     public Crop createSoil(Crop crop) {
+        // Ignore any client-supplied ID so create can't overwrite an existing row
+        crop.setCropId(null);
         Field field = fieldService.getFieldById(crop.getField().getFieldId());
         if (field == null) {
             throw  new ResourceNotFoundException("Field Not Found!");
@@ -28,6 +30,7 @@ public class CropService implements ICropService{
         if (cropRepository.existsByCropName(crop.getCropName())) {
             throw new AlreadyExistsException("Crop with this name already exists");
         }
+        crop.setField(field);
         return cropRepository.save(crop);
     }
 
@@ -50,7 +53,9 @@ public class CropService implements ICropService{
     public Crop updateCrop(Long cropId, Crop crop) {
 
         Crop updateCrop = cropRepository.findById(cropId).orElseThrow(() -> new ResourceNotFoundException("Crop not found!"));
-        if (cropRepository.existsByCropName(crop.getCropName())) {
+        // Only a rename can collide with another crop
+        if (!updateCrop.getCropName().equals(crop.getCropName())
+                && cropRepository.existsByCropName(crop.getCropName())) {
             throw new AlreadyExistsException("Crop with this name already exists");
         }
         updateCrop.setCropName(crop.getCropName());

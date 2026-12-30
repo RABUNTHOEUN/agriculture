@@ -17,6 +17,8 @@ public class MarketPriceServices implements IMarketPriceServices{
 
     @Override
     public MarketPrices createMarketPrice(MarketPrices marketPrices) {
+        // Ignore any client-supplied ID so create can't overwrite an existing row
+        marketPrices.setMarketPriceId(null);
 
         if (marketPricesRepository.existsByProductName(marketPrices.getProductName())) {
             throw new AlreadyExistsException("MarketPrice with the same product name already exists in this MarketPrice!");

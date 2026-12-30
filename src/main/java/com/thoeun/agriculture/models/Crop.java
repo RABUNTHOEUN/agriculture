@@ -1,6 +1,7 @@
 package com.thoeun.agriculture.models;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
@@ -26,7 +27,7 @@ public class Crop {
 
     @ManyToOne
     @JoinColumn(name = "field_id", nullable = false)
-    @JsonBackReference
+    @JsonIgnore
     private Field field;
 
     @NotNull(message = "Crop name is required")
@@ -46,4 +47,22 @@ public class Crop {
     private BigDecimal actualYield;
 
     // Additional Getters and Setters if needed
+
+    // The parent is exposed and accepted as a plain ID, e.g. {"fieldId": 1}
+    @JsonProperty("fieldId")
+    @NotNull(message = "fieldId is required")
+    public Long getFieldId() {
+        return field != null ? field.getFieldId() : null;
+    }
+
+    @JsonProperty("fieldId")
+    public void setFieldId(Long fieldId) {
+        if (fieldId == null) {
+            this.field = null;
+            return;
+        }
+        Field ref = new Field();
+        ref.setFieldId(fieldId);
+        this.field = ref;
+    }
 }

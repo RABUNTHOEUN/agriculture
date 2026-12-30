@@ -20,13 +20,13 @@ public class ExpenseService implements IExpenseService{
 
     @Override
     public Expenses createExpense(Expenses expenses) {
+        // Ignore any client-supplied ID so create can't overwrite an existing row
+        expenses.setExpenseId(null);
         Farm farm = farmService.getFarmById(expenses.getFarm().getFarmId());
         if (farm == null) {
             throw  new ResourceNotFoundException("Farm Not Found!");
         }
-        if (expensesRepository.existsByExpenseType(expenses.getExpenseType())) {
-            throw new AlreadyExistsException("Expenses with the same expense type already exists in this Expenses!");
-        }
+        expenses.setFarm(farm);
         return expensesRepository.save(expenses);
     }
 

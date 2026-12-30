@@ -19,10 +19,13 @@ public class HealthRecordService implements IHealthRecordService{
 
     @Override
     public HealthRecords createHealthRecords(HealthRecords healthRecords) {
+        // Ignore any client-supplied ID so create can't overwrite an existing row
+        healthRecords.setHealthRecordId(null);
         Livestock livestock = livestockService.getLivestockById(healthRecords.getLivestock().getLivestockId());
         if (livestock == null) {
             throw  new ResourceNotFoundException("Livestock Not Found!");
         }
+        healthRecords.setLivestock(livestock);
         return healthRecordsRepository.save(healthRecords);
     }
 

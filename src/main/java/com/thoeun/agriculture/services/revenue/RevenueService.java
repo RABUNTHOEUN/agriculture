@@ -20,13 +20,13 @@ public class RevenueService implements IRevenueService{
 
     @Override
     public Revenue createRevenue(Revenue revenue) {
+        // Ignore any client-supplied ID so create can't overwrite an existing row
+        revenue.setRevenueId(null);
         Farm farm = farmService.getFarmById(revenue.getFarm().getFarmId());
         if (farm == null) {
             throw  new ResourceNotFoundException("Farm Not Found!");
         }
-        if (revenueRepository.existsByProductName(revenue.getProductName())) {
-            throw new AlreadyExistsException("Revenue with the same product name already exists in this Revenue!");
-        }
+        revenue.setFarm(farm);
         return revenueRepository.save(revenue);
     }
 

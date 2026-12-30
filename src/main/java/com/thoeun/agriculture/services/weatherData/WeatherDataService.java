@@ -19,6 +19,8 @@ public class WeatherDataService implements IWeatherDataService{
 
     @Override
     public WeatherData createWeatherData(WeatherData weatherData) {
+        // Ignore any client-supplied ID so create can't overwrite an existing row
+        weatherData.setWeatherId(null);
         Farm farm = farmService.getFarmById(weatherData.getFarm().getFarmId());
         if (farm == null) {
             throw  new ResourceNotFoundException("Farm Not Found!");
@@ -26,6 +28,7 @@ public class WeatherDataService implements IWeatherDataService{
 //        if (weatherDataRepository.existsByTemperature(weatherData.getTemperature())) {
 //            throw new AlreadyExistsException("WeatherData with the same Temperature already exists in this WeatherData!");
 //        }
+        weatherData.setFarm(farm);
         return weatherDataRepository.save(weatherData);
     }
 

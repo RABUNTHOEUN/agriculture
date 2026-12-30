@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: agriculture
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/agriculture?createDatabaseIfNotExist=true}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root1111}
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    show-sql: ${JPA_SHOW_SQL:false}
+    properties:
+      hibernate:
+        format_sql: true
+
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-exception: false
+    include-binding-errors: never
+
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  auth:
+    # Base64-encoded HMAC key, at least 256 bits (generate with: openssl rand -base64 32).
+    # If empty, a random key is generated at startup and all tokens die on restart.
+    jwt-secret: ${JWT_SECRET:}
+    issuer: agriculture-api
+    access-token-ttl: ${JWT_ACCESS_TTL:15m}
+    refresh-token-ttl: ${JWT_REFRESH_TTL:7d}
+    registration-enabled: ${AUTH_REGISTRATION_ENABLED:true}
+    max-failed-attempts: 5
+    lock-duration: 15m
+    # Creates an ADMIN account at startup when no admin exists yet.
+    bootstrap-admin:
+      username: ${ADMIN_USERNAME:}
+      email: ${ADMIN_EMAIL:}
+      password: ${ADMIN_PASSWORD:}
+
+api:
+  prefix: /api/v1

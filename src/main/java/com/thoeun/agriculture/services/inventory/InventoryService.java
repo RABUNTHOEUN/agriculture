@@ -20,6 +20,8 @@ public class InventoryService implements IInventoryService {
 
     @Override
     public Inventory createInventory(Inventory inventory) {
+        // Ignore any client-supplied ID so create can't overwrite an existing row
+        inventory.setInventoryId(null);
         Farm farm = farmService.getFarmById(inventory.getFarm().getFarmId());
         if (farm == null) {
             throw new ResourceNotFoundException("Farm Not Found!");
@@ -27,6 +29,7 @@ public class InventoryService implements IInventoryService {
         if (inventoryRepository.existsByProductName(inventory.getProductName())) {
             throw new AlreadyExistsException("Inventory with the same name already exists in this Inventory!");
         }
+        inventory.setFarm(farm);
         return inventoryRepository.save(inventory);
     }
 

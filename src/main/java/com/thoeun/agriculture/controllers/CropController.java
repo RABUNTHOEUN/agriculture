@@ -61,7 +61,7 @@ public class CropController {
     }
 
     @PutMapping("/{cropId}")
-    public ResponseEntity<ApiResponse> updateCrop(@PathVariable Long cropId, @RequestBody Crop crop) {
+    public ResponseEntity<ApiResponse> updateCrop(@PathVariable Long cropId, @Valid @RequestBody Crop crop) {
 
         try {
             Crop updatedCrop = cropService.updateCrop(cropId, crop);

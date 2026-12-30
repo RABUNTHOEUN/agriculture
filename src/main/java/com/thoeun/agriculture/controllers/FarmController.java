@@ -53,7 +53,7 @@ public class FarmController {
     }
 
     @PutMapping("/{farmId}")
-    public ResponseEntity<ApiResponse> updateFarm(@PathVariable Long farmId, @RequestBody Farm farmDetails) {
+    public ResponseEntity<ApiResponse> updateFarm(@PathVariable Long farmId, @Valid @RequestBody Farm farmDetails) {
         try {
             Farm updatedFarm = farmService.updateFarm(farmId, farmDetails);
             return ResponseEntity.ok(new ApiResponse("Farm update success", updatedFarm));

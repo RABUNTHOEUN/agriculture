@@ -22,13 +22,13 @@ public class SaleServices implements ISaleServices{
 
     @Override
     public Sales createSales(Sales sales) {
+        // Ignore any client-supplied ID so create can't overwrite an existing row
+        sales.setSaleId(null);
         Farm farm = farmService.getFarmById(sales.getFarm().getFarmId());
         if (farm == null) {
             throw  new ResourceNotFoundException("Farm Not Found!");
         }
-        if (salesRepository.existsByProductName(sales.getProductName())) {
-            throw new AlreadyExistsException("Sale with the same product name already exists in this Sale!");
-        }
+        sales.setFarm(farm);
         return salesRepository.save(sales);
     }
 

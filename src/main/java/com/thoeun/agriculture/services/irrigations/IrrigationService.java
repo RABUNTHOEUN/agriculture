@@ -19,10 +19,13 @@ public class IrrigationService implements IIrrigationService{
 
     @Override
     public Irrigation createIrrigation(Irrigation irrigation) {
+        // Ignore any client-supplied ID so create can't overwrite an existing row
+        irrigation.setIrrigationId(null);
         Field field = fieldService.getFieldById(irrigation.getField().getFieldId());
         if (field == null) {
             throw  new ResourceNotFoundException("Field Not Found!");
         }
+        irrigation.setField(field);
         return irrigationRepository.save(irrigation);
     }
 

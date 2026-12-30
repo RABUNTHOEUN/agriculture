@@ -1,6 +1,6 @@
 package com.thoeun.agriculture.models;
 
-import com.fasterxml.jackson.annotation.JsonManagedReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -37,39 +37,39 @@ public class Farm {
     private LocalDateTime createdAt = LocalDateTime.now();
 
     @OneToMany(mappedBy = "farm", cascade = CascadeType.ALL)
-    @JsonManagedReference
+    @JsonIgnore
     private List<Field> fields = new ArrayList<>();
 
     @OneToMany(mappedBy = "farm", cascade = CascadeType.ALL)
-    @JsonManagedReference
+    @JsonIgnore
     private List<Livestock> livestock = new ArrayList<>();
 
     @OneToMany(mappedBy = "farm", cascade = CascadeType.ALL)
-    @JsonManagedReference
+    @JsonIgnore
     private List<Inventory> inventoryList = new ArrayList<>();
 
     @OneToMany(mappedBy = "farm", cascade = CascadeType.ALL)
-    @JsonManagedReference
+    @JsonIgnore
     private List<Sales> salesList = new ArrayList<>();
 
     @OneToMany(mappedBy = "farm", cascade = CascadeType.ALL)
-    @JsonManagedReference
+    @JsonIgnore
     private List<Expenses> expensesList = new ArrayList<>();
 
     @OneToMany(mappedBy = "farm", cascade = CascadeType.ALL)
-    @JsonManagedReference
+    @JsonIgnore
     private List<Revenue> revenueList = new ArrayList<>();
 
     @OneToMany(mappedBy = "farm", cascade = CascadeType.ALL)
-    @JsonManagedReference
+    @JsonIgnore
     private List<SustainabilityPractices> sustainabilityPracticesList = new ArrayList<>();
 
     @OneToMany(mappedBy = "farm", cascade = CascadeType.ALL)
-    @JsonManagedReference
+    @JsonIgnore
     private List<Certifications> certificationsList = new ArrayList<>();
 
     @OneToMany(mappedBy = "farm", cascade = CascadeType.ALL)
-    @JsonManagedReference
+    @JsonIgnore
     private List<WeatherData> weatherDataList = new ArrayList<>();
 
 }

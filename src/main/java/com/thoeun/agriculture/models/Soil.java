@@ -1,6 +1,7 @@
 package com.thoeun.agriculture.models;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
@@ -23,7 +24,7 @@ public class Soil {
 
     @ManyToOne
     @JoinColumn(name = "field_id", nullable = false)
-    @JsonBackReference
+    @JsonIgnore
     private Field field;
 
     @NotNull(message = "pH value is required")
@@ -53,4 +54,22 @@ public class Soil {
     private LocalDate testDate;
 
     // Getters and Setters
+
+    // The parent is exposed and accepted as a plain ID, e.g. {"fieldId": 1}
+    @JsonProperty("fieldId")
+    @NotNull(message = "fieldId is required")
+    public Long getFieldId() {
+        return field != null ? field.getFieldId() : null;
+    }
+
+    @JsonProperty("fieldId")
+    public void setFieldId(Long fieldId) {
+        if (fieldId == null) {
+            this.field = null;
+            return;
+        }
+        Field ref = new Field();
+        ref.setFieldId(fieldId);
+        this.field = ref;
+    }
 }

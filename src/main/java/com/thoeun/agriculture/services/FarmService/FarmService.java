@@ -20,6 +20,8 @@ public class FarmService implements IFarmService {
 
     @Override
     public Farm createFarm(Farm farm) {
+        // Ignore any client-supplied ID so create can't overwrite an existing row
+        farm.setFarmId(null);
         if (farmRepository.existsByName(farm.getName())) {
             throw new AlreadyExistsException("Farm with this name already exists");
         }

@@ -1,6 +1,7 @@
 package com.thoeun.agriculture.models;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
@@ -24,7 +25,7 @@ public class HealthRecords {
 
     @ManyToOne
     @JoinColumn(name = "livestock_id", nullable = false)
-    @JsonBackReference
+    @JsonIgnore
     private Livestock livestock;
 
     @NotNull(message = "Checkup date is required")
@@ -44,4 +45,22 @@ public class HealthRecords {
     private LocalDate nextCheckupDate;
 
     // Additional Getters and Setters if needed
+
+    // The parent is exposed and accepted as a plain ID, e.g. {"livestockId": 1}
+    @JsonProperty("livestockId")
+    @NotNull(message = "livestockId is required")
+    public Long getLivestockId() {
+        return livestock != null ? livestock.getLivestockId() : null;
+    }
+
+    @JsonProperty("livestockId")
+    public void setLivestockId(Long livestockId) {
+        if (livestockId == null) {
+            this.livestock = null;
+            return;
+        }
+        Livestock ref = new Livestock();
+        ref.setLivestockId(livestockId);
+        this.livestock = ref;
+    }
 }

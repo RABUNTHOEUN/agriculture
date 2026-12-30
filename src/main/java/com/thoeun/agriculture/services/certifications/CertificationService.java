@@ -22,6 +22,8 @@ public class CertificationService implements ICertificationService{
 
     @Override
     public Certifications createCertification(Certifications certifications) {
+        // Ignore any client-supplied ID so create can't overwrite an existing row
+        certifications.setCertificationId(null);
         Farm farm = farmService.getFarmById(certifications.getFarm().getFarmId());
         if (farm == null) {
             throw  new ResourceNotFoundException("Farm Not Found!");
@@ -29,6 +31,7 @@ public class CertificationService implements ICertificationService{
         if (certificationsRepository.existsByCertificationName(certifications.getCertificationName())) {
             throw new AlreadyExistsException("Certification with the same certification name already exists in this Certification!");
         }
+        certifications.setFarm(farm);
         return certificationsRepository.save(certifications);
     }
 

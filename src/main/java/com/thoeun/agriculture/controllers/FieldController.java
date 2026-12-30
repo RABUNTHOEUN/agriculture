@@ -59,7 +59,7 @@ public class FieldController {
     }
 
     @PutMapping("/{fieldId}")
-    public ResponseEntity<ApiResponse> updateFarm(@PathVariable Long fieldId, @RequestBody Field field) {
+    public ResponseEntity<ApiResponse> updateFarm(@PathVariable Long fieldId, @Valid @RequestBody Field field) {
         try {
             Field updateField = fieldService.updateField(fieldId, field);
             return ResponseEntity.ok(new ApiResponse("Field update success", updateField));

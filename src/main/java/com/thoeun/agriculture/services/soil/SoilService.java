@@ -20,6 +20,8 @@ public class SoilService implements ISoilService{
 
     @Override
     public Soil createSoil(Soil soil) {
+        // Ignore any client-supplied ID so create can't overwrite an existing row
+        soil.setSoilId(null);
         Field field = fieldService.getFieldById(soil.getField().getFieldId());
         if (field == null) {
             throw  new ResourceNotFoundException("Field Not Found!");
@@ -27,6 +29,7 @@ public class SoilService implements ISoilService{
 //        if (soilRepository.existsById(soil.getSoilId())) {
 //            throw new AlreadyExistsException("Soil with this Id already exists");
 //        }
+        soil.setField(field);
         return soilRepository.save(soil);
     }
 
