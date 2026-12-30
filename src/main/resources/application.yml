@@ -56,5 +56,13 @@ app:
       email: ${ADMIN_EMAIL:}
       password: ${ADMIN_PASSWORD:}
 
+  iot:
+    # A device is "online" if it reported within this window
+    online-window: ${IOT_ONLINE_WINDOW:10m}
+    # Commands a device doesn't fetch within this time expire
+    command-ttl: ${IOT_COMMAND_TTL:10m}
+    # Sensor readings older than this are deleted daily
+    retention-days: ${IOT_RETENTION_DAYS:365}
+
 api:
   prefix: /api/v1

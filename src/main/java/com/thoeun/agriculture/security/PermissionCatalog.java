@@ -37,6 +37,11 @@ public final class PermissionCatalog {
             new Resource("sustainabilityPractices", "Sustainability practices", "Sustainability"),
             new Resource("certifications", "Certifications", "Sustainability"),
             new Resource("weatherData", "Weather", "Sustainability"),
+            new Resource("devices", "Devices", "IoT"),
+            new Resource("alerts", "Alerts", "IoT"),
+            new Resource("alertRules", "Alert rules", "IoT"),
+            new Resource("deviceCommands", "Device commands", "IoT"),
+            new Resource("automations", "Automations", "IoT"),
             new Resource("users", "Users", "Administration"),
             new Resource("roles", "Roles & permissions", "Administration"),
             // Platform level: only the super admin manages organizations
@@ -64,6 +69,15 @@ public final class PermissionCatalog {
         return RESOURCES.stream()
                 .filter(r -> !r.group().equals("Platform"))
                 .flatMap(r -> ACTIONS.stream().map(a -> r.key() + ":" + a))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /** Every resource of one group, with the given actions. */
+    public static Set<String> group(String group, String... actions) {
+        List<String> wanted = List.of(actions);
+        return RESOURCES.stream()
+                .filter(r -> r.group().equals(group))
+                .flatMap(r -> wanted.stream().map(a -> r.key() + ":" + a))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 

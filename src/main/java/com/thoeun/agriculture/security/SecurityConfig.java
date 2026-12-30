@@ -1,6 +1,8 @@
 package com.thoeun.agriculture.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.thoeun.agriculture.iot.repository.IotDeviceRepository;
+import com.thoeun.agriculture.iot.web.DeviceAuthFilter;
 import com.thoeun.agriculture.repository.OrganizationRepository;
 import com.thoeun.agriculture.tenancy.TenantFilter;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +41,7 @@ public class SecurityConfig {
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
     private final RestAccessDeniedHandler accessDeniedHandler;
     private final OrganizationRepository organizationRepository;
+    private final IotDeviceRepository deviceRepository;
     private final ObjectMapper objectMapper;
 
     @Value("${api.prefix}")
@@ -65,12 +68,16 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST,
                                 auth + "/register", auth + "/login", auth + "/refresh", auth + "/logout",
                                 auth + "/2fa/verify", auth + "/passkeys/login/options", auth + "/passkeys/login/verify").permitAll()
+                        // Hardware: authenticated by DeviceAuthFilter's X-Device-Key, not a JWT
+                        .requestMatchers(apiPrefix + "/device/**").permitAll()
                         .requestMatchers(auth + "/**").authenticated()
                         // Everything else under the API needs the matching "<resource>:<action>" permission
                         .requestMatchers(apiPrefix + "/**").access(new PermissionAuthorizationManager(apiPrefix))
                         .anyRequest().denyAll())
                 .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider, userDetailsService),
                         UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new DeviceAuthFilter(deviceRepository, organizationRepository, objectMapper, apiPrefix + "/device/"),
+                        JwtAuthenticationFilter.class)
                 // Needs the authenticated user, and must run before the request opens a Hibernate session
                 .addFilterAfter(new TenantFilter(organizationRepository, objectMapper, apiPrefix), JwtAuthenticationFilter.class);
         return http.build();

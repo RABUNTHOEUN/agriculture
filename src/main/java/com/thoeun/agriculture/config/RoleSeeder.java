@@ -66,6 +66,26 @@ public class RoleSeeder implements ApplicationRunner {
         migrateLegacyRoles();
         seedSuperAdmin(superAdmin);
         migrateToOrganizations();
+        // Built-in roles are never overwritten (admins may have edited them), so permissions for
+        // features added later are granted once, through these one-time migrations
+        grantOnce("2026-12-iot-permissions", Map.of(
+                Role.ADMIN, PermissionCatalog.group("IoT", "read", "create", "update", "delete"),
+                Role.MANAGER, PermissionCatalog.group("IoT", "read", "create", "update"),
+                Role.VIEWER, PermissionCatalog.group("IoT", "read")));
+    }
+
+    private void grantOnce(String migrationId, Map<String, Set<String>> grants) {
+        jdbc.execute("create table if not exists app_migrations (id varchar(100) primary key, applied_at timestamp not null)");
+        Integer done = jdbc.queryForObject("select count(*) from app_migrations where id = ?", Integer.class, migrationId);
+        if (done != null && done > 0) {
+            return;
+        }
+        grants.forEach((roleName, permissions) -> roleRepository.findByName(roleName).ifPresent(role -> {
+            role.getPermissions().addAll(permissions);
+            roleRepository.save(role);
+        }));
+        jdbc.update("insert into app_migrations (id, applied_at) values (?, current_timestamp)", migrationId);
+        log.info("Applied permission migration {}", migrationId);
     }
 
     /** Tables whose rows belong to an organization (the {@code @TenantId} entities). */
