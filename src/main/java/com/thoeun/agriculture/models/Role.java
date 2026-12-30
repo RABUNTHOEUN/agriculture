@@ -46,6 +46,11 @@ public class Role {
     @Builder.Default
     private boolean locked = false;
 
+    // Null for built-in and platform-wide roles; set for an organization's custom roles
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "organization_id")
+    private Organization organization;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "role_permissions", joinColumns = @JoinColumn(name = "role_id"))
     @Column(name = "permission", nullable = false, length = 64)

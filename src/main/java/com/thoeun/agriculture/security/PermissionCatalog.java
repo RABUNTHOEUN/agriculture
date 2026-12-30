@@ -38,7 +38,9 @@ public final class PermissionCatalog {
             new Resource("certifications", "Certifications", "Sustainability"),
             new Resource("weatherData", "Weather", "Sustainability"),
             new Resource("users", "Users", "Administration"),
-            new Resource("roles", "Roles & permissions", "Administration"));
+            new Resource("roles", "Roles & permissions", "Administration"),
+            // Platform level: only the super admin manages organizations
+            new Resource("organizations", "Organizations", "Platform"));
 
     public static final Set<String> ALL = RESOURCES.stream()
             .flatMap(r -> ACTIONS.stream().map(a -> r.key() + ":" + a))
@@ -48,11 +50,28 @@ public final class PermissionCatalog {
         return RESOURCES.stream().anyMatch(r -> r.key().equals(key));
     }
 
-    /** Farm data only (everything except Administration). */
+    /** Organization-scoped business data (everything except Administration and Platform). */
+    public static boolean isFarmData(String key) {
+        return RESOURCES.stream().anyMatch(r -> r.key().equals(key) && isFarmDataGroup(r.group()));
+    }
+
+    private static boolean isFarmDataGroup(String group) {
+        return !group.equals("Administration") && !group.equals("Platform");
+    }
+
+    /** Everything an organization's own admin may hold: all but platform permissions. */
+    public static Set<String> organizationAdmin() {
+        return RESOURCES.stream()
+                .filter(r -> !r.group().equals("Platform"))
+                .flatMap(r -> ACTIONS.stream().map(a -> r.key() + ":" + a))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /** Farm data only (everything except Administration and Platform). */
     public static Set<String> farmData(String... actions) {
         List<String> wanted = List.of(actions);
         return RESOURCES.stream()
-                .filter(r -> !r.group().equals("Administration"))
+                .filter(r -> isFarmDataGroup(r.group()))
                 .flatMap(r -> wanted.stream().map(a -> r.key() + ":" + a))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }

@@ -8,9 +8,9 @@ import java.util.Set;
 
 /** Mutations take the acting user's ID for the escalation and lock-out checks. */
 public interface IUserService {
-    List<UserResponse> getAllUsers();
+    List<UserResponse> getAllUsers(Long actingUserId);
 
-    UserResponse getUserById(Long userId);
+    UserResponse getUserById(Long actingUserId, Long userId);
 
     UserResponse createUser(Long actingUserId, CreateUserRequest request);
 

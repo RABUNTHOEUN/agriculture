@@ -1,5 +1,8 @@
 package com.thoeun.agriculture.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.thoeun.agriculture.repository.OrganizationRepository;
+import com.thoeun.agriculture.tenancy.TenantFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -35,6 +38,8 @@ public class SecurityConfig {
     private final UserDetailsServiceImpl userDetailsService;
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
     private final RestAccessDeniedHandler accessDeniedHandler;
+    private final OrganizationRepository organizationRepository;
+    private final ObjectMapper objectMapper;
 
     @Value("${api.prefix}")
     private String apiPrefix;
@@ -65,7 +70,9 @@ public class SecurityConfig {
                         .requestMatchers(apiPrefix + "/**").access(new PermissionAuthorizationManager(apiPrefix))
                         .anyRequest().denyAll())
                 .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider, userDetailsService),
-                        UsernamePasswordAuthenticationFilter.class);
+                        UsernamePasswordAuthenticationFilter.class)
+                // Needs the authenticated user, and must run before the request opens a Hibernate session
+                .addFilterAfter(new TenantFilter(organizationRepository, objectMapper, apiPrefix), JwtAuthenticationFilter.class);
         return http.build();
     }
 

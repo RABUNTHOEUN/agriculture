@@ -1,7 +1,9 @@
 package com.thoeun.agriculture.config;
 
+import com.thoeun.agriculture.models.Organization;
 import com.thoeun.agriculture.models.Role;
 import com.thoeun.agriculture.models.User;
+import com.thoeun.agriculture.repository.OrganizationRepository;
 import com.thoeun.agriculture.repository.RoleRepository;
 import com.thoeun.agriculture.repository.UserRepository;
 import com.thoeun.agriculture.security.AuthProperties;
@@ -30,6 +32,7 @@ import java.util.Set;
  *   the others keep whatever permissions an admin has given them)</li>
  *   <li>migrates pre-RBAC role assignments from the old {@code user_roles} table</li>
  *   <li>creates the platform super admin account if missing (never changes an existing one)</li>
+ *   <li>moves users and data that predate organizations into a "Default organization"</li>
  * </ol>
  */
 @Slf4j
@@ -39,8 +42,10 @@ import java.util.Set;
 public class RoleSeeder implements ApplicationRunner {
 
     private static final String DEFAULT_SUPER_PASSWORD = "super123";
+    public static final String DEFAULT_ORGANIZATION = "Default organization";
 
     private final RoleRepository roleRepository;
+    private final OrganizationRepository organizationRepository;
     private final UserRepository userRepository;
     private final AuthService authService;
     private final AuthProperties properties;
@@ -54,12 +59,50 @@ public class RoleSeeder implements ApplicationRunner {
             superAdmin.setPermissions(new HashSet<>(PermissionCatalog.ALL));
             roleRepository.save(superAdmin);
         }
-        ensureRole(Role.ADMIN, "Full access to farm data, users and roles", PermissionCatalog.ALL, false);
+        ensureRole(Role.ADMIN, "Full access to the organization's data, users and roles", PermissionCatalog.organizationAdmin(), false);
         ensureRole(Role.MANAGER, "Create and edit farm data, no deleting", PermissionCatalog.farmData("read", "create", "update"), false);
         ensureRole(Role.VIEWER, "Read-only access to farm data", PermissionCatalog.farmData("read"), false);
 
         migrateLegacyRoles();
         seedSuperAdmin(superAdmin);
+        migrateToOrganizations();
+    }
+
+    /** Tables whose rows belong to an organization (the {@code @TenantId} entities). */
+    private static final List<String> TENANT_TABLES = List.of("farm", "field", "crop", "soil", "irrigation", "livestock",
+            "health_records", "inventory", "sales", "expenses", "revenue", "market_prices", "sustainability_practices",
+            "certifications", "weather_data");
+
+    /**
+     * Data and users from before organizations existed have no owner. Put them in a
+     * "Default organization" so they stay visible. Only touches rows without an
+     * organization, so it's a no-op once done. Super admins stay organization-less.
+     */
+    private void migrateToOrganizations() {
+        int orphanUsers = jdbc.queryForObject("""
+                select count(*) from users u where u.organization_id is null and u.user_id not in (
+                  select l.user_id from user_role_links l join roles r on r.role_id = l.role_id where r.name = ?)""",
+                Integer.class, Role.SUPER_ADMIN);
+        int orphanRows = 0;
+        for (String table : TENANT_TABLES) {
+            orphanRows += jdbc.queryForObject("select count(*) from " + table + " where organization_id is null or organization_id = 0", Integer.class);
+        }
+        if (orphanUsers == 0 && orphanRows == 0) {
+            return;
+        }
+        Organization org = organizationRepository.findByName(DEFAULT_ORGANIZATION).orElseGet(() ->
+                organizationRepository.save(Organization.builder()
+                        .name(DEFAULT_ORGANIZATION)
+                        .description("Data and users from before organizations were introduced")
+                        .build()));
+        jdbc.update("""
+                update users set organization_id = ? where organization_id is null and user_id not in (
+                  select l.user_id from user_role_links l join roles r on r.role_id = l.role_id where r.name = ?)""",
+                org.getOrganizationId(), Role.SUPER_ADMIN);
+        for (String table : TENANT_TABLES) {
+            jdbc.update("update " + table + " set organization_id = ? where organization_id is null or organization_id = 0", org.getOrganizationId());
+        }
+        log.info("Moved {} users and {} records without an organization into '{}'", orphanUsers, orphanRows, DEFAULT_ORGANIZATION);
     }
 
     private Role ensureRole(String name, String description, Set<String> permissions, boolean locked) {
@@ -114,7 +157,8 @@ public class RoleSeeder implements ApplicationRunner {
             throw new IllegalStateException("SUPERADMIN_PASSWORD must be 8-72 bytes and contain at least one letter and one digit");
         }
         String email = StringUtils.hasText(account.email()) ? account.email() : account.username() + "@localhost";
-        authService.createUser(account.username(), email, account.password(), "Super", "Admin", Set.of(superAdmin));
+        // No organization: the super admin works across all of them
+        authService.createUser(account.username(), email, account.password(), "Super", "Admin", Set.of(superAdmin), null);
         if (DEFAULT_SUPER_PASSWORD.equals(account.password())) {
             log.warn("Created super admin '{}' with the DEFAULT password. Sign in and change it, or set SUPERADMIN_PASSWORD.",
                     account.username());

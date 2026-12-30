@@ -5,14 +5,17 @@ import com.thoeun.agriculture.dto.user.UserResponse;
 import com.thoeun.agriculture.exceptions.AlreadyExistsException;
 import com.thoeun.agriculture.exceptions.BadRequestException;
 import com.thoeun.agriculture.exceptions.ResourceNotFoundException;
+import com.thoeun.agriculture.models.Organization;
 import com.thoeun.agriculture.models.Role;
 import com.thoeun.agriculture.models.User;
+import com.thoeun.agriculture.repository.OrganizationRepository;
 import com.thoeun.agriculture.repository.RoleRepository;
 import com.thoeun.agriculture.repository.UserRepository;
 import com.thoeun.agriculture.services.auth.AuthService;
 import com.thoeun.agriculture.services.auth.PasskeyService;
 import com.thoeun.agriculture.services.auth.RefreshTokenService;
 import com.thoeun.agriculture.services.auth.TwoFactorService;
+import com.thoeun.agriculture.tenancy.TenantContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
@@ -43,6 +46,7 @@ public class UserService implements IUserService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final OrganizationRepository organizationRepository;
     private final AuthService authService;
     private final RefreshTokenService refreshTokenService;
     private final TwoFactorService twoFactorService;
@@ -50,22 +54,51 @@ public class UserService implements IUserService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<UserResponse> getAllUsers() {
-        return userRepository.findAll(Sort.by("userId")).stream().map(UserResponse::from).toList();
+    public List<UserResponse> getAllUsers(Long actingUserId) {
+        User actor = getUser(actingUserId);
+        Sort sort = Sort.by("userId");
+        List<User> users;
+        if (!actor.hasRole(Role.SUPER_ADMIN)) {
+            users = userRepository.findByOrganization_OrganizationId(actor.organizationId(), sort);
+        } else if (TenantContext.isRoot()) {
+            users = userRepository.findAll(sort);
+        } else {
+            // Super admin working in a selected organization
+            users = userRepository.findByOrganization_OrganizationId(TenantContext.current(), sort);
+        }
+        return users.stream().map(UserResponse::from).toList();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public UserResponse getUserById(Long userId) {
-        return UserResponse.from(getUser(userId));
+    public UserResponse getUserById(Long actingUserId, Long userId) {
+        User user = getUser(userId);
+        requireVisible(getUser(actingUserId), user);
+        return UserResponse.from(user);
     }
 
     @Override
     @Transactional
     public UserResponse createUser(Long actingUserId, CreateUserRequest request) {
-        Set<Role> roles = resolveGrantableRoles(getUser(actingUserId), request.getRoles());
+        User actor = getUser(actingUserId);
+        Set<String> names = normalizeRoleNames(request.getRoles());
+        Organization organization;
+        if (!actor.hasRole(Role.SUPER_ADMIN)) {
+            organization = actor.getOrganization();
+        } else if (names.contains(Role.SUPER_ADMIN)) {
+            organization = null; // Super admins don't belong to an organization
+        } else {
+            Long orgId = request.getOrganizationId() != null ? request.getOrganizationId()
+                    : TenantContext.isRoot() ? null : TenantContext.current();
+            if (orgId == null) {
+                throw new BadRequestException("Choose the organization this user belongs to");
+            }
+            organization = organizationRepository.findById(orgId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Organization not found"));
+        }
+        Set<Role> roles = resolveGrantableRoles(actor, names, organization);
         User user = authService.createUser(request.getUsername(), request.getEmail(), request.getPassword(),
-                request.getFirstName(), request.getLastName(), roles);
+                request.getFirstName(), request.getLastName(), roles, organization);
         return UserResponse.from(user);
     }
 
@@ -100,7 +133,10 @@ public class UserService implements IUserService {
         User actor = getUser(actingUserId);
         User user = getUser(userId);
         guardTarget(actor, user);
-        Set<Role> roles = resolveGrantableRoles(actor, roleNames);
+        Set<Role> roles = resolveGrantableRoles(actor, normalizeRoleNames(roleNames), user.getOrganization());
+        if (roles.stream().anyMatch(r -> r.getName().equals(Role.SUPER_ADMIN)) && user.getOrganization() != null) {
+            throw new BadRequestException("Super admins can't belong to an organization; create a separate super admin account");
+        }
         boolean losesSuperAdmin = user.hasRole(Role.SUPER_ADMIN) && roles.stream().noneMatch(r -> r.getName().equals(Role.SUPER_ADMIN));
         if (losesSuperAdmin) {
             ensureNotLastSuperAdmin(user);
@@ -162,11 +198,19 @@ public class UserService implements IUserService {
         return UserResponse.from(user);
     }
 
+    /** Other organizations' users are invisible: 404, so their existence isn't revealed. */
+    private void requireVisible(User actor, User target) {
+        if (!actor.hasRole(Role.SUPER_ADMIN) && !Objects.equals(actor.organizationId(), target.organizationId())) {
+            throw new ResourceNotFoundException("User not found with ID: " + target.getUserId());
+        }
+    }
+
     /** Can {@code actor} manage {@code target} at all? Self-service is always allowed here. */
     private void guardTarget(User actor, User target) {
         if (Objects.equals(actor.getUserId(), target.getUserId()) || actor.hasRole(Role.SUPER_ADMIN)) {
             return;
         }
+        requireVisible(actor, target);
         if (target.hasRole(Role.SUPER_ADMIN)) {
             throw new AccessDeniedException("Only a super admin can manage a super admin account");
         }
@@ -175,14 +219,25 @@ public class UserService implements IUserService {
         }
     }
 
-    /** Looks up roles by name and checks the actor may grant each of them. */
-    private Set<Role> resolveGrantableRoles(User actor, Set<String> names) {
-        Set<String> wanted = names.stream().map(n -> n.trim().toUpperCase(Locale.ROOT)).collect(Collectors.toSet());
+    private static Set<String> normalizeRoleNames(Set<String> names) {
+        return names.stream().map(n -> n.trim().toUpperCase(Locale.ROOT)).collect(Collectors.toSet());
+    }
+
+    /** Looks up roles by name and checks the actor may grant each of them to a member of {@code organization}. */
+    private Set<Role> resolveGrantableRoles(User actor, Set<String> names, Organization organization) {
+        Set<String> wanted = new HashSet<>(names);
         List<Role> roles = roleRepository.findByNameIn(wanted);
         if (roles.size() != wanted.size()) {
             Set<String> found = roles.stream().map(Role::getName).collect(Collectors.toSet());
             wanted.removeAll(found);
             throw new BadRequestException("Unknown role: " + String.join(", ", wanted));
+        }
+        Long orgId = organization == null ? null : organization.getOrganizationId();
+        for (Role role : roles) {
+            // An organization's custom roles can't be handed to another organization's users
+            if (role.getOrganization() != null && !Objects.equals(role.getOrganization().getOrganizationId(), orgId)) {
+                throw new BadRequestException("Unknown role: " + role.getName());
+            }
         }
         if (!actor.hasRole(Role.SUPER_ADMIN)) {
             Set<String> mine = actor.permissions();

@@ -76,13 +76,14 @@ class AuthFlowTests {
     // ---------- register / login ----------
 
     @Test
-    void registerReturnsTokensAndViewerRole() throws Exception {
+    void registerCreatesAnOrganizationWithTheUserAsAdmin() throws Exception {
         String username = uniqueName();
         JsonNode data = register(username);
         assertThat(data.get("tokenType").asText()).isEqualTo("Bearer");
         assertThat(data.get("expiresIn").asLong()).isEqualTo(900);
         assertThat(data.get("user").get("username").asText()).isEqualTo(username);
-        assertThat(data.get("user").get("roles").toString()).isEqualTo("[\"VIEWER\"]");
+        assertThat(data.get("user").get("roles").toString()).isEqualTo("[\"ADMIN\"]");
+        assertThat(data.get("user").get("organizationName").asText()).isEqualTo(username + "'s farm");
         assertThat(data.get("user").has("password")).isFalse();
 
         mvc.perform(withToken(get(AUTH + "/me"), data.get("accessToken").asText()))
@@ -132,7 +133,7 @@ class AuthFlowTests {
     @Test
     void accountLocksAfterRepeatedFailuresAndAdminCanUnlock() throws Exception {
         String username = uniqueName();
-        long userId = register(username).get("user").get("userId").asLong();
+        long userId = member(username).get("user").get("userId").asLong();
         for (int i = 0; i < 3; i++) {
             login(username, "WrongPass999").andExpect(status().isUnauthorized());
         }
@@ -149,7 +150,7 @@ class AuthFlowTests {
 
     @Test
     void viewerCanReadButNotWrite() throws Exception {
-        String token = register(uniqueName()).get("accessToken").asText();
+        String token = member(uniqueName()).get("accessToken").asText();
         mvc.perform(withToken(get("/api/v1/farms"), token)).andExpect(status().isOk());
         mvc.perform(json(withToken(post("/api/v1/farms"), token), farmBody()))
                 .andExpect(status().isForbidden())
@@ -171,7 +172,7 @@ class AuthFlowTests {
     void managerCanWriteButNotDelete() throws Exception {
         String admin = adminToken();
         String username = uniqueName();
-        JsonNode user = register(username);
+        JsonNode user = member(username);
         long userId = user.get("user").get("userId").asLong();
         String token = user.get("accessToken").asText();
 
@@ -255,7 +256,7 @@ class AuthFlowTests {
     @Test
     void disablingAUserKillsTheirTokensImmediately() throws Exception {
         String username = uniqueName();
-        JsonNode session = register(username);
+        JsonNode session = member(username);
         long userId = session.get("user").get("userId").asLong();
 
         mvc.perform(json(withToken(put("/api/v1/users/" + userId + "/status"), adminToken()), Map.of("enabled", false)))
@@ -302,9 +303,9 @@ class AuthFlowTests {
     void adminCanEditUserDetails() throws Exception {
         String admin = adminToken();
         String username = uniqueName();
-        long userId = register(username).get("user").get("userId").asLong();
+        long userId = member(username).get("user").get("userId").asLong();
         String taken = uniqueName();
-        register(taken);
+        member(taken);
 
         String renamed = "r" + username;
         mvc.perform(json(withToken(put("/api/v1/users/" + userId), admin),
@@ -339,9 +340,10 @@ class AuthFlowTests {
                 .andExpect(jsonPath("$.data.firstName").value("Sok"));
         mvc.perform(withToken(get(AUTH + "/me"), token)).andExpect(jsonPath("$.data.email").value("me-" + username + "@example.com"));
 
+        // Another sign-up is another organization: its users are invisible (404), not just forbidden
         long other = register(uniqueName()).get("user").get("userId").asLong();
         mvc.perform(json(withToken(put("/api/v1/users/" + other), token), Map.of("username", "hijack" + username, "email", "h@example.com")))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound());
     }
 
     // ---------- CORS ----------
@@ -378,6 +380,15 @@ class AuthFlowTests {
         String body = mvc.perform(json(post(AUTH + "/register"), registerBody(username, username + "@example.com")))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(body).get("data");
+    }
+
+    /** A VIEWER created by the bootstrap admin in its own organization, signed in. */
+    private JsonNode member(String username) throws Exception {
+        mvc.perform(json(withToken(post("/api/v1/users"), adminToken()), Map.of("username", username,
+                        "email", username + "@example.com", "password", PASSWORD, "roles", new String[]{"VIEWER"})))
+                .andExpect(status().isCreated());
+        String body = login(username, PASSWORD).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(body).get("data");
     }
 

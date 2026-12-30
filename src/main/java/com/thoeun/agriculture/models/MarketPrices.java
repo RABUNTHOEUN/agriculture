@@ -1,5 +1,7 @@
 package com.thoeun.agriculture.models;
 
+import org.hibernate.annotations.TenantId;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
@@ -19,6 +21,12 @@ public class MarketPrices {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long marketPriceId;
+
+    // Owning organization: stamped and filtered automatically by Hibernate (tenancy/TenantResolver)
+    @TenantId
+    @JsonIgnore
+    @Column(name = "organization_id")
+    private Long organizationId;
 
     @NotNull(message = "Product name is required")
     private String productName;

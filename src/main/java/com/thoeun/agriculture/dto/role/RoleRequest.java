@@ -14,5 +14,7 @@ public record RoleRequest(
         String name,
         @Size(max = 255) String description,
         // e.g. ["farms:read", "farms:create"]; see GET /roles/permissions
-        @NotNull(message = "Permissions are required") Set<String> permissions) {
+        @NotNull(message = "Permissions are required") Set<String> permissions,
+        // Super admins only, on create: the organization a custom role belongs to (null = every organization)
+        Long organizationId) {
 }

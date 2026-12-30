@@ -121,11 +121,12 @@ class RbacTests {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("Only a super admin can grant SUPER_ADMIN"));
         createUser(admin, "s" + suffix(), List.of("SUPER_ADMIN")).andExpect(status().isForbidden());
+        // Super admins belong to no organization, so to an org admin they don't exist
         mvc.perform(json(withToken(put(API + "/users/" + superId + "/status"), admin), Map.of("enabled", false)))
-                .andExpect(status().isForbidden());
-        mvc.perform(withToken(delete(API + "/users/" + superId), admin)).andExpect(status().isForbidden());
+                .andExpect(status().isNotFound());
+        mvc.perform(withToken(delete(API + "/users/" + superId), admin)).andExpect(status().isNotFound());
         mvc.perform(json(withToken(put(API + "/users/" + superId), admin), Map.of("username", "pwned", "email", "p@example.com")))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -216,9 +217,21 @@ class RbacTests {
 
     // ---------- helpers ----------
 
+    /** Users join the bootstrap admin's organization (super admins must name it; org admins can't choose). */
     private ResultActions createUser(String token, String username, List<String> roles) throws Exception {
         return mvc.perform(json(withToken(post(API + "/users"), token),
-                Map.of("username", username, "email", username + "@example.com", "password", PASSWORD, "roles", roles)));
+                Map.of("username", username, "email", username + "@example.com", "password", PASSWORD, "roles", roles,
+                        "organizationId", defaultOrganizationId())));
+    }
+
+    private long defaultOrganizationId() throws Exception {
+        JsonNode orgs = data(mvc.perform(withToken(get(API + "/organizations"), superToken())));
+        for (JsonNode o : orgs) {
+            if ("Default organization".equals(o.get("name").asText())) {
+                return o.get("organizationId").asLong();
+            }
+        }
+        throw new AssertionError("Default organization missing");
     }
 
     private String superToken() throws Exception {

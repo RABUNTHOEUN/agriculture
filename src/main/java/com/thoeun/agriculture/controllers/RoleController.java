@@ -22,8 +22,8 @@ public class RoleController {
     private final RoleService roleService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse> list() {
-        return ResponseEntity.ok(new ApiResponse("Success", roleService.list()));
+    public ResponseEntity<ApiResponse> list(@AuthenticationPrincipal UserDetailsImpl principal) {
+        return ResponseEntity.ok(new ApiResponse("Success", roleService.list(principal.getId())));
     }
 
     @GetMapping("/permissions")
@@ -32,8 +32,8 @@ public class RoleController {
     }
 
     @GetMapping("/{roleId}")
-    public ResponseEntity<ApiResponse> get(@PathVariable Long roleId) {
-        return ResponseEntity.ok(new ApiResponse("Found", roleService.get(roleId)));
+    public ResponseEntity<ApiResponse> get(@AuthenticationPrincipal UserDetailsImpl principal, @PathVariable Long roleId) {
+        return ResponseEntity.ok(new ApiResponse("Found", roleService.get(principal.getId(), roleId)));
     }
 
     @PostMapping
@@ -49,8 +49,8 @@ public class RoleController {
     }
 
     @DeleteMapping("/{roleId}")
-    public ResponseEntity<ApiResponse> delete(@PathVariable Long roleId) {
-        roleService.delete(roleId);
+    public ResponseEntity<ApiResponse> delete(@AuthenticationPrincipal UserDetailsImpl principal, @PathVariable Long roleId) {
+        roleService.delete(principal.getId(), roleId);
         return ResponseEntity.ok(new ApiResponse("Role deleted", null));
     }
 }

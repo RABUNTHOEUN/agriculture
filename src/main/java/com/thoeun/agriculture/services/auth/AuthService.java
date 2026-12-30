@@ -11,8 +11,10 @@ import com.thoeun.agriculture.exceptions.AlreadyExistsException;
 import com.thoeun.agriculture.exceptions.BadRequestException;
 import com.thoeun.agriculture.exceptions.InvalidTokenException;
 import com.thoeun.agriculture.exceptions.ResourceNotFoundException;
+import com.thoeun.agriculture.models.Organization;
 import com.thoeun.agriculture.models.Role;
 import com.thoeun.agriculture.models.User;
+import com.thoeun.agriculture.repository.OrganizationRepository;
 import com.thoeun.agriculture.repository.RoleRepository;
 import com.thoeun.agriculture.repository.UserRepository;
 import com.thoeun.agriculture.security.AuthProperties;
@@ -48,6 +50,7 @@ public class AuthService implements IAuthService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final OrganizationRepository organizationRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final RefreshTokenService refreshTokenService;
@@ -67,10 +70,17 @@ public class AuthService implements IAuthService {
         if (!properties.registrationEnabled()) {
             throw new AccessDeniedException("Self-registration is disabled");
         }
+        // Signing up creates a new organization, with the new user as its ADMIN
+        String orgName = request.getOrganizationName() == null || request.getOrganizationName().isBlank()
+                ? request.getUsername().trim() + "'s farm"
+                : request.getOrganizationName().trim();
+        if (organizationRepository.existsByName(orgName)) {
+            throw new AlreadyExistsException("An organization named \"" + orgName + "\" already exists");
+        }
+        Organization organization = organizationRepository.save(Organization.builder().name(orgName).build());
         User user = createUser(request.getUsername(), request.getEmail(), request.getPassword(),
                 request.getFirstName(), request.getLastName(),
-                // Self-registration gets VIEWER (if an admin deleted its permissions, the account can't see data yet)
-                roleRepository.findByName(Role.VIEWER).map(Set::of).orElse(Set.of()));
+                roleRepository.findByName(Role.ADMIN).map(Set::of).orElse(Set.of()), organization);
         log.info("Registered userId={}", user.getUserId());
         return issueTokens(user);
     }
@@ -81,7 +91,7 @@ public class AuthService implements IAuthService {
      */
     @Transactional
     public User createUser(String username, String email, String rawPassword,
-                           String firstName, String lastName, Set<Role> roles) {
+                           String firstName, String lastName, Set<Role> roles, Organization organization) {
         String cleanUsername = username.trim();
         String cleanEmail = email.trim().toLowerCase(Locale.ROOT);
         if (userRepository.existsByUsername(cleanUsername)) {
@@ -98,6 +108,7 @@ public class AuthService implements IAuthService {
                     .firstName(trimToNull(firstName))
                     .lastName(trimToNull(lastName))
                     .roles(new HashSet<>(roles))
+                    .organization(organization)
                     .build());
         } catch (DataIntegrityViolationException e) {
             throw new AlreadyExistsException("An account with this username or email already exists");
@@ -127,8 +138,8 @@ public class AuthService implements IAuthService {
             throw new BadCredentialsException(INVALID_CREDENTIALS);
         }
         // Checked only after the password, so status isn't revealed to someone guessing
-        if (!user.isEnabled()) {
-            throw new DisabledException("Account is disabled");
+        if (!user.canSignIn()) {
+            throw new DisabledException(user.isEnabled() ? "Your organization is disabled" : "Account is disabled");
         }
 
         if (user.isTotpEnabled()) {
@@ -165,7 +176,7 @@ public class AuthService implements IAuthService {
     @Transactional(noRollbackFor = InvalidTokenException.class)
     public AuthResponse refresh(String refreshToken) {
         User user = refreshTokenService.consume(refreshToken);
-        if (!user.isEnabled() || user.isLocked()) {
+        if (!user.canSignIn() || user.isLocked()) {
             refreshTokenService.revokeAll(user);
             throw new InvalidTokenException("Account is disabled or locked");
         }

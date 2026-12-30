@@ -22,6 +22,8 @@ public class UserResponse {
     private boolean enabled;
     private boolean locked;
     private boolean twoFactorEnabled;
+    private Long organizationId;
+    private String organizationName;
     private Instant createdAt;
     private Instant lastLoginAt;
 
@@ -37,6 +39,8 @@ public class UserResponse {
                 user.isEnabled(),
                 user.isLocked(),
                 user.isTotpEnabled(),
+                user.organizationId(),
+                user.getOrganization() == null ? null : user.getOrganization().getName(),
                 user.getCreatedAt(),
                 user.getLastLoginAt());
     }

@@ -1,5 +1,6 @@
 package com.thoeun.agriculture.models;
 
+import org.hibernate.annotations.TenantId;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
@@ -21,6 +22,12 @@ public class Soil {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long soilId;
+
+    // Owning organization: stamped and filtered automatically by Hibernate (tenancy/TenantResolver)
+    @TenantId
+    @JsonIgnore
+    @Column(name = "organization_id")
+    private Long organizationId;
 
     @ManyToOne
     @JoinColumn(name = "field_id", nullable = false)

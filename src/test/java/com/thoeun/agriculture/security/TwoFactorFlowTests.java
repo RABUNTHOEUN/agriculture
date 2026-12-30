@@ -176,13 +176,15 @@ class TwoFactorFlowTests {
         Enabled e = enable2fa(username);
         long userId = data(mvc.perform(withToken(get(AUTH + "/me"), e.accessToken))).get("userId").asLong();
 
-        String admin = data(login("admin", "AdminPass123")).get("accessToken").asText();
-        mvc.perform(withToken(post("/api/v1/users/" + userId + "/reset-2fa"), admin))
+        // The user signed up, so they own their organization; another organization's admin can't even see them
+        String otherAdmin = data(login("admin", "AdminPass123")).get("accessToken").asText();
+        mvc.perform(withToken(post("/api/v1/users/" + userId + "/reset-2fa"), otherAdmin)).andExpect(status().isNotFound());
+
+        String superAdmin = data(login("superadmin", "super123")).get("accessToken").asText();
+        mvc.perform(withToken(post("/api/v1/users/" + userId + "/reset-2fa"), superAdmin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.twoFactorEnabled").value(false));
         login(username, PASSWORD).andExpect(jsonPath("$.data.accessToken").isNotEmpty());
-        // Non-admins can't
-        mvc.perform(withToken(post("/api/v1/users/" + userId + "/reset-2fa"), e.accessToken)).andExpect(status().isForbidden());
     }
 
     // ---------- passkeys (endpoints; the full ceremony needs a browser authenticator) ----------

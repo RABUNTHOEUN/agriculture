@@ -1,5 +1,6 @@
 package com.thoeun.agriculture.models;
 
+import org.hibernate.annotations.TenantId;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
@@ -21,6 +22,12 @@ public class Farm {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long farmId;
+
+    // Owning organization: stamped and filtered automatically by Hibernate (tenancy/TenantResolver)
+    @TenantId
+    @JsonIgnore
+    @Column(name = "organization_id")
+    private Long organizationId;
 
     @NotNull(message = "Name cannot be null")
     @Size(min = 2, max = 100, message = "Name must be between 2 and 100 characters")

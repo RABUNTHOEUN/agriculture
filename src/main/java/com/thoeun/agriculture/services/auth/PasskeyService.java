@@ -176,8 +176,8 @@ public class PasskeyService {
         if (user.isLocked()) {
             throw new LockedException("Account is temporarily locked after too many failed attempts. Try again later.");
         }
-        if (!user.isEnabled()) {
-            throw new DisabledException("Account is disabled");
+        if (!user.canSignIn()) {
+            throw new DisabledException(user.isEnabled() ? "Your organization is disabled" : "Account is disabled");
         }
         passkey.setSignatureCount(result.getSignatureCount());
         passkey.setLastUsedAt(Instant.now());

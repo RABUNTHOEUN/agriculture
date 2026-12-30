@@ -37,6 +37,11 @@ public class User {
     @Column(length = 50)
     private String lastName;
 
+    // Null only for platform super admins, who work across organizations
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "organization_id")
+    private Organization organization;
+
     // "user_role_links", not "user_roles": that name holds the pre-RBAC enum table, migrated by RoleSeeder
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(name = "user_role_links",
@@ -83,6 +88,15 @@ public class User {
     @Column(nullable = false, updatable = false)
     @Builder.Default
     private Instant createdAt = Instant.now();
+
+    /** Enabled, and (unless a super admin) in an active organization. */
+    public boolean canSignIn() {
+        return enabled && (organization == null || organization.isActive());
+    }
+
+    public Long organizationId() {
+        return organization == null ? null : organization.getOrganizationId();
+    }
 
     public boolean hasRole(String name) {
         return roles.stream().anyMatch(r -> r.getName().equals(name));

@@ -5,8 +5,10 @@ import com.thoeun.agriculture.dto.role.RoleResponse;
 import com.thoeun.agriculture.exceptions.AlreadyExistsException;
 import com.thoeun.agriculture.exceptions.BadRequestException;
 import com.thoeun.agriculture.exceptions.ResourceNotFoundException;
+import com.thoeun.agriculture.models.Organization;
 import com.thoeun.agriculture.models.Role;
 import com.thoeun.agriculture.models.User;
+import com.thoeun.agriculture.repository.OrganizationRepository;
 import com.thoeun.agriculture.repository.RoleRepository;
 import com.thoeun.agriculture.repository.UserRepository;
 import com.thoeun.agriculture.security.PermissionCatalog;
@@ -24,7 +26,8 @@ import java.util.TreeSet;
 
 /**
  * Role CRUD. Built-in roles can't be renamed or deleted; SUPER_ADMIN can't be changed at
- * all. Non-super-admins can only put permissions they hold themselves into a role.
+ * all. Non-super-admins can only put permissions they hold themselves into a role, only
+ * see shared roles plus their organization's, and only change their organization's.
  */
 @Service
 @RequiredArgsConstructor
@@ -32,22 +35,26 @@ public class RoleService {
 
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
+    private final OrganizationRepository organizationRepository;
 
     @Transactional(readOnly = true)
-    public List<RoleResponse> list() {
+    public List<RoleResponse> list(Long actingUserId) {
+        User actor = getUser(actingUserId);
         return roleRepository.findAll().stream()
+                .filter(r -> isVisible(actor, r))
                 // Built-in roles first (most powerful first), then custom roles by name
                 .sorted(Comparator.comparing((Role r) -> !r.isSystem())
                         .thenComparing(r -> -r.getPermissions().size())
                         .thenComparing(Role::getName))
-                .map(r -> RoleResponse.from(r, roleRepository.countUsers(r)))
+                .map(r -> RoleResponse.from(r, countUsers(actor, r)))
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public RoleResponse get(Long roleId) {
-        Role role = getRole(roleId);
-        return RoleResponse.from(role, roleRepository.countUsers(role));
+    public RoleResponse get(Long actingUserId, Long roleId) {
+        User actor = getUser(actingUserId);
+        Role role = getVisibleRole(actor, roleId);
+        return RoleResponse.from(role, countUsers(actor, role));
     }
 
     @Transactional
@@ -57,18 +64,26 @@ public class RoleService {
             throw new AlreadyExistsException("A role named " + name + " already exists");
         }
         Set<String> permissions = validPermissions(request.permissions());
-        requireHeldBy(getUser(actingUserId), permissions);
+        User actor = getUser(actingUserId);
+        requireHeldBy(actor, permissions);
+        // Org admins' roles belong to their organization; super admins choose (none = every organization)
+        Organization organization = actor.hasRole(Role.SUPER_ADMIN)
+                ? (request.organizationId() == null ? null : organizationRepository.findById(request.organizationId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Organization not found")))
+                : actor.getOrganization();
         Role role = roleRepository.save(Role.builder()
                 .name(name)
                 .description(trimToNull(request.description()))
                 .permissions(permissions)
+                .organization(organization)
                 .build());
         return RoleResponse.from(role, 0);
     }
 
     @Transactional
     public RoleResponse update(Long actingUserId, Long roleId, RoleRequest request) {
-        Role role = getRole(roleId);
+        User actor = getUser(actingUserId);
+        Role role = getManageableRole(actor, roleId);
         if (role.isLocked()) {
             throw new BadRequestException(role.getName() + " is built in and always has every permission");
         }
@@ -85,19 +100,19 @@ public class RoleService {
         // Removing permissions is always allowed; adding requires holding them
         Set<String> added = new HashSet<>(permissions);
         added.removeAll(role.getPermissions());
-        requireHeldBy(getUser(actingUserId), added);
+        requireHeldBy(actor, added);
 
         role.setName(name);
         role.setDescription(trimToNull(request.description()));
         role.setPermissions(permissions);
         // Users' permissions are read from the database per request, so this applies immediately
         Role saved = roleRepository.save(role);
-        return RoleResponse.from(saved, roleRepository.countUsers(saved));
+        return RoleResponse.from(saved, countUsers(actor, saved));
     }
 
     @Transactional
-    public void delete(Long roleId) {
-        Role role = getRole(roleId);
+    public void delete(Long actingUserId, Long roleId) {
+        Role role = getManageableRole(getUser(actingUserId), roleId);
         if (role.isSystem()) {
             throw new BadRequestException("Built-in roles can't be deleted");
         }
@@ -107,6 +122,36 @@ public class RoleService {
                     + ". Remove it from them first.");
         }
         roleRepository.delete(role);
+    }
+
+    /** Built-in and platform-wide roles, plus the actor's own organization's roles (super admins: all). */
+    private static boolean isVisible(User actor, Role role) {
+        return actor.hasRole(Role.SUPER_ADMIN) || role.getOrganization() == null
+                || role.getOrganization().getOrganizationId().equals(actor.organizationId());
+    }
+
+    private Role getVisibleRole(User actor, Long roleId) {
+        Role role = getRole(roleId);
+        if (!isVisible(actor, role)) {
+            throw new ResourceNotFoundException("Role not found");
+        }
+        return role;
+    }
+
+    /** Shared roles (built-in or platform-wide) affect every organization, so only super admins change them. */
+    private Role getManageableRole(User actor, Long roleId) {
+        Role role = getVisibleRole(actor, roleId);
+        if (!actor.hasRole(Role.SUPER_ADMIN) && role.getOrganization() == null) {
+            throw new AccessDeniedException("Shared roles can only be changed by a super admin. Create a custom role instead.");
+        }
+        return role;
+    }
+
+    // Org admins only see how many of their own users hold a shared role
+    private long countUsers(User actor, Role role) {
+        return actor.hasRole(Role.SUPER_ADMIN)
+                ? roleRepository.countUsers(role)
+                : roleRepository.countUsersInOrganization(role, actor.organizationId());
     }
 
     private void requireHeldBy(User actor, Set<String> permissions) {

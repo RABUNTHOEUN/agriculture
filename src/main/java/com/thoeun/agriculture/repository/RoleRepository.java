@@ -20,4 +20,7 @@ public interface RoleRepository extends JpaRepository<Role, Long> {
 
     @Query("select count(u) from User u join u.roles r where r = :role")
     long countUsers(@Param("role") Role role);
+
+    @Query("select count(u) from User u join u.roles r where r = :role and u.organization.organizationId = :organizationId")
+    long countUsersInOrganization(@Param("role") Role role, @Param("organizationId") Long organizationId);
 }

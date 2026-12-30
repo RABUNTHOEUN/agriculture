@@ -32,4 +32,8 @@ public class RegisterRequest {
 
     @Size(max = 50)
     private String lastName;
+
+    // Name of the new organization created for this account (defaults to "<username>'s farm")
+    @Size(max = 100)
+    private String organizationName;
 }

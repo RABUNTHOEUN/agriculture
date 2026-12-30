@@ -24,13 +24,13 @@ public class UserController {
     private final IUserService userService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse> getAllUsers() {
-        return ResponseEntity.ok(new ApiResponse("Success", userService.getAllUsers()));
+    public ResponseEntity<ApiResponse> getAllUsers(@AuthenticationPrincipal UserDetailsImpl principal) {
+        return ResponseEntity.ok(new ApiResponse("Success", userService.getAllUsers(principal.getId())));
     }
 
     @GetMapping("/{userId}")
-    public ResponseEntity<ApiResponse> getUserById(@PathVariable Long userId) {
-        return ResponseEntity.ok(new ApiResponse("Found", userService.getUserById(userId)));
+    public ResponseEntity<ApiResponse> getUserById(@AuthenticationPrincipal UserDetailsImpl principal, @PathVariable Long userId) {
+        return ResponseEntity.ok(new ApiResponse("Found", userService.getUserById(principal.getId(), userId)));
     }
 
     @PostMapping

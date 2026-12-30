@@ -1,6 +1,8 @@
 package com.thoeun.agriculture.config;
 
+import com.thoeun.agriculture.models.Organization;
 import com.thoeun.agriculture.models.Role;
+import com.thoeun.agriculture.repository.OrganizationRepository;
 import com.thoeun.agriculture.repository.RoleRepository;
 import com.thoeun.agriculture.repository.UserRepository;
 import com.thoeun.agriculture.security.AuthProperties;
@@ -30,6 +32,7 @@ public class AdminBootstrap implements ApplicationRunner {
     private final AuthProperties properties;
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final OrganizationRepository organizationRepository;
     private final AuthService authService;
 
     @Override
@@ -49,7 +52,9 @@ public class AdminBootstrap implements ApplicationRunner {
         }
         String email = StringUtils.hasText(admin.email()) ? admin.email() : admin.username() + "@localhost";
         Role adminRole = roleRepository.findByName(Role.ADMIN).orElseThrow();
-        authService.createUser(admin.username(), email, admin.password(), null, null, Set.of(adminRole));
+        Organization organization = organizationRepository.findByName(RoleSeeder.DEFAULT_ORGANIZATION).orElseGet(() ->
+                organizationRepository.save(Organization.builder().name(RoleSeeder.DEFAULT_ORGANIZATION).build()));
+        authService.createUser(admin.username(), email, admin.password(), null, null, Set.of(adminRole), organization);
         log.info("Created bootstrap ADMIN account '{}'", admin.username());
     }
 }
