@@ -3,6 +3,7 @@ package com.thoeun.agriculture.security;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.util.List;
 
 /**
  * Bound from {@code app.auth.*} in application.yml.
@@ -16,7 +17,14 @@ public record AuthProperties(
         boolean registrationEnabled,
         int maxFailedAttempts,
         Duration lockDuration,
-        BootstrapAdmin bootstrapAdmin) {
+        String encryptionKey,
+        Duration mfaTokenTtl,
+        WebAuthn webauthn,
+        BootstrapAdmin bootstrapAdmin,
+        BootstrapAdmin superAdmin) {
+
+    public record WebAuthn(String rpId, String rpName, List<String> origins) {
+    }
 
     public record BootstrapAdmin(String username, String email, String password) {
     }

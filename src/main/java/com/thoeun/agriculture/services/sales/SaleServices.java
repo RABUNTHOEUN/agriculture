@@ -55,6 +55,10 @@ public class SaleServices implements ISaleServices{
         updateSales.setSaleDate(sales.getSaleDate());
         updateSales.setRevenue(sales.getRevenue());
         updateSales.setBuyerName(sales.getBuyerName());
+        // Moving to another farm: load it so a missing ID is a 404, not a broken reference
+        if (sales.getFarmId() != null && !sales.getFarmId().equals(updateSales.getFarmId())) {
+            updateSales.setFarm(farmService.getFarmById(sales.getFarmId()));
+        }
         return salesRepository.save(updateSales);
     }
 

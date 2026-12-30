@@ -27,6 +27,7 @@ public class JwtTokenProvider {
     public static final String CLAIM_TYPE = "type";
     public static final String CLAIM_VERSION = "ver";
     private static final String TYPE_ACCESS = "access";
+    private static final String TYPE_MFA = "mfa";
     private static final int MIN_KEY_BYTES = 32;
 
     private final SecretKey signingKey;
@@ -64,11 +65,29 @@ public class JwtTokenProvider {
                 .issuer(properties.issuer())
                 .subject(String.valueOf(user.getUserId()))
                 .claim("username", user.getUsername())
-                .claim("roles", user.getRoles().stream().map(Enum::name).sorted().toList())
+                .claim("roles", user.getRoles().stream().map(r -> r.getName()).sorted().toList())
                 .claim(CLAIM_TYPE, TYPE_ACCESS)
                 .claim(CLAIM_VERSION, user.getTokenVersion())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(properties.accessTokenTtl())))
+                .signWith(signingKey, Jwts.SIG.HS256)
+                .compact();
+    }
+
+    /**
+     * Short-lived ticket proving the password step succeeded; only exchangeable,
+     * together with a valid 2FA code, for real tokens at /auth/2fa/verify.
+     */
+    public String generateMfaToken(User user) {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer(properties.issuer())
+                .subject(String.valueOf(user.getUserId()))
+                .claim(CLAIM_TYPE, TYPE_MFA)
+                .claim(CLAIM_VERSION, user.getTokenVersion())
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plus(properties.mfaTokenTtl())))
                 .signWith(signingKey, Jwts.SIG.HS256)
                 .compact();
     }
@@ -79,14 +98,23 @@ public class JwtTokenProvider {
      * @throws JwtException if the token is not a valid access token
      */
     public Claims parseAccessToken(String token) {
+        return parse(token, TYPE_ACCESS);
+    }
+
+    /** @throws JwtException if the token is not a valid, unexpired 2FA ticket */
+    public Claims parseMfaToken(String token) {
+        return parse(token, TYPE_MFA);
+    }
+
+    private Claims parse(String token, String expectedType) {
         Claims claims = Jwts.parser()
                 .verifyWith(signingKey)
                 .requireIssuer(properties.issuer())
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
-        if (!TYPE_ACCESS.equals(claims.get(CLAIM_TYPE, String.class))) {
-            throw new JwtException("Not an access token");
+        if (!expectedType.equals(claims.get(CLAIM_TYPE, String.class))) {
+            throw new JwtException("Wrong token type");
         }
         return claims;
     }

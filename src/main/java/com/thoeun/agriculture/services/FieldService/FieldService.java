@@ -55,6 +55,11 @@ public class FieldService implements IFieldService {
             oldField.setSize(field.getSize());
             oldField.setCropType(field.getCropType());
 
+            // Moving to another farm: load it so a missing ID is a 404, not a broken reference
+            if (field.getFarmId() != null && !field.getFarmId().equals(oldField.getFarmId())) {
+                oldField.setFarm(farmService.getFarmById(field.getFarmId()));
+            }
+
             return fieldRepository.save(oldField);
         }).orElseThrow(() -> new ResourceNotFoundException("Field Not Found with ID: "));
     }

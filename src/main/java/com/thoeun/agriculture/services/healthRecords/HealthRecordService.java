@@ -51,6 +51,10 @@ public class HealthRecordService implements IHealthRecordService{
         updateHealthRecords.setDiagnosis(healthRecords.getDiagnosis());
         updateHealthRecords.setTreatment(healthRecords.getTreatment());
         updateHealthRecords.setNextCheckupDate(updateHealthRecords.getNextCheckupDate());
+        // Moving to another livestock: load it so a missing ID is a 404, not a broken reference
+        if (healthRecords.getLivestockId() != null && !healthRecords.getLivestockId().equals(updateHealthRecords.getLivestockId())) {
+            updateHealthRecords.setLivestock(livestockService.getLivestockById(healthRecords.getLivestockId()));
+        }
         return healthRecordsRepository.save(updateHealthRecords);
     }
 

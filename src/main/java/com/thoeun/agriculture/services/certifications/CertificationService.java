@@ -56,6 +56,10 @@ public class CertificationService implements ICertificationService{
         updateCertification.setCertificationName(certifications.getCertificationName());
         updateCertification.setIssueDate(certifications.getIssueDate());
         updateCertification.setValidUntil(certifications.getValidUntil());
+        // Moving to another farm: load it so a missing ID is a 404, not a broken reference
+        if (certifications.getFarmId() != null && !certifications.getFarmId().equals(updateCertification.getFarmId())) {
+            updateCertification.setFarm(farmService.getFarmById(certifications.getFarmId()));
+        }
         return certificationsRepository.save(updateCertification);
     }
 

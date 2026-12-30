@@ -117,6 +117,34 @@ class ResourceCrudTests {
     }
 
     @Test
+    void childRecordsCanMoveToAnotherParent() throws Exception {
+        String s = suffix();
+        long farmA = create("farms", "farmId", map("name", "Move A " + s, "location", "Pursat"));
+        long farmB = create("farms", "farmId", map("name", "Move B " + s, "location", "Kep"));
+        long fieldId = create("fields", "fieldId", map("farmId", farmA, "fieldName", "Mover " + s));
+
+        String moved = mvc.perform(json(auth(put(API + "/fields/" + fieldId)), map("farmId", farmB, "fieldName", "Mover " + s)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(data(moved).get("farmId").asLong()).isEqualTo(farmB);
+        String fetched = mvc.perform(auth(get(API + "/fields/" + fieldId))).andReturn().getResponse().getContentAsString();
+        assertThat(data(fetched).get("farmId").asLong()).isEqualTo(farmB);
+
+        // Same for a grandchild: a crop moving between fields
+        long fieldB = create("fields", "fieldId", map("farmId", farmB, "fieldName", "Target " + s));
+        long cropId = create("crops", "cropId", map("fieldId", fieldId, "cropName", "Mover crop " + s, "plantingDate", PAST));
+        String crop = mvc.perform(json(auth(put(API + "/crops/" + cropId)),
+                        map("fieldId", fieldB, "cropName", "Mover crop " + s, "plantingDate", PAST)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(data(crop).get("fieldId").asLong()).isEqualTo(fieldB);
+
+        // Unknown parent: 404, and nothing changes
+        mvc.perform(json(auth(put(API + "/fields/" + fieldId)), map("farmId", 999_999, "fieldName", "Mover " + s)))
+                .andExpect(status().isNotFound());
+        String after = mvc.perform(auth(get(API + "/fields/" + fieldId))).andReturn().getResponse().getContentAsString();
+        assertThat(data(after).get("farmId").asLong()).isEqualTo(farmB);
+    }
+
+    @Test
     void missingParentIdIsAValidationErrorNotA500() throws Exception {
         mvc.perform(json(auth(post(API + "/fields")), map("fieldName", "Orphan", "size", 1)))
                 .andExpect(status().isBadRequest());

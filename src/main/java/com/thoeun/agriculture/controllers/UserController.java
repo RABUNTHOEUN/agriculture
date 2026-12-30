@@ -3,6 +3,7 @@ package com.thoeun.agriculture.controllers;
 import com.thoeun.agriculture.dto.user.CreateUserRequest;
 import com.thoeun.agriculture.dto.user.UpdateRolesRequest;
 import com.thoeun.agriculture.dto.user.UpdateStatusRequest;
+import com.thoeun.agriculture.dto.user.UpdateUserRequest;
 import com.thoeun.agriculture.response.ApiResponse;
 import com.thoeun.agriculture.security.UserDetailsImpl;
 import com.thoeun.agriculture.services.user.IUserService;
@@ -14,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import static org.springframework.http.HttpStatus.CREATED;
 
-// ADMIN only (enforced in SecurityConfig)
+// Requires users:read/create/update/delete (PermissionAuthorizationManager)
 @RestController
 @RequestMapping("${api.prefix}/users")
 @AllArgsConstructor
@@ -33,8 +34,16 @@ public class UserController {
     }
 
     @PostMapping
-    public ResponseEntity<ApiResponse> createUser(@Valid @RequestBody CreateUserRequest request) {
-        return ResponseEntity.status(CREATED).body(new ApiResponse("User created successfully", userService.createUser(request)));
+    public ResponseEntity<ApiResponse> createUser(@AuthenticationPrincipal UserDetailsImpl principal,
+                                                  @Valid @RequestBody CreateUserRequest request) {
+        return ResponseEntity.status(CREATED).body(new ApiResponse("User created successfully", userService.createUser(principal.getId(), request)));
+    }
+
+    @PutMapping("/{userId}")
+    public ResponseEntity<ApiResponse> updateUser(@AuthenticationPrincipal UserDetailsImpl principal,
+                                                  @PathVariable Long userId, @Valid @RequestBody UpdateUserRequest request) {
+        return ResponseEntity.ok(new ApiResponse("User updated",
+                userService.updateDetails(principal.getId(), userId, request.username(), request.email(), request.firstName(), request.lastName())));
     }
 
     @PutMapping("/{userId}/roles")
@@ -54,8 +63,13 @@ public class UserController {
     }
 
     @PostMapping("/{userId}/unlock")
-    public ResponseEntity<ApiResponse> unlock(@PathVariable Long userId) {
-        return ResponseEntity.ok(new ApiResponse("User unlocked", userService.unlock(userId)));
+    public ResponseEntity<ApiResponse> unlock(@AuthenticationPrincipal UserDetailsImpl principal, @PathVariable Long userId) {
+        return ResponseEntity.ok(new ApiResponse("User unlocked", userService.unlock(principal.getId(), userId)));
+    }
+
+    @PostMapping("/{userId}/reset-2fa")
+    public ResponseEntity<ApiResponse> resetTwoFactor(@AuthenticationPrincipal UserDetailsImpl principal, @PathVariable Long userId) {
+        return ResponseEntity.ok(new ApiResponse("Two-factor authentication reset", userService.resetTwoFactor(principal.getId(), userId)));
     }
 
     @DeleteMapping("/{userId}")

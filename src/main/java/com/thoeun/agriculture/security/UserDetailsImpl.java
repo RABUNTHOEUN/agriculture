@@ -9,6 +9,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * The authenticated principal. Available in controllers via
@@ -27,8 +28,11 @@ public class UserDetailsImpl implements UserDetails {
     private final Collection<? extends GrantedAuthority> authorities;
 
     public static UserDetailsImpl build(User user) {
-        List<GrantedAuthority> authorities = user.getRoles().stream()
-                .map(role -> (GrantedAuthority) new SimpleGrantedAuthority("ROLE_" + role.name()))
+        // Permissions (e.g. "farms:read") drive authorization; ROLE_ names are informational
+        List<GrantedAuthority> authorities = Stream.concat(
+                        user.permissions().stream(),
+                        user.getRoles().stream().map(role -> "ROLE_" + role.getName()))
+                .map(a -> (GrantedAuthority) new SimpleGrantedAuthority(a))
                 .toList();
         return new UserDetailsImpl(
                 user.getUserId(),

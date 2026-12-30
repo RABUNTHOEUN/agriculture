@@ -19,10 +19,10 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 /**
  * Access rules (first match wins):
  * <ul>
- *   <li>public: {@code GET /}, register, login, refresh, logout</li>
- *   <li>{@code /users/**}: ADMIN</li>
- *   <li>other {@code /auth/**}: any authenticated user</li>
- *   <li>GET: any authenticated user; POST/PUT: ADMIN or MANAGER; DELETE: ADMIN</li>
+ *   <li>public: {@code GET /}, register, login, refresh, logout, 2FA verify, passkey sign-in</li>
+ *   <li>other {@code /auth/**} (own account, 2FA, passkeys): any authenticated user</li>
+ *   <li>everything else under the API: the {@code <resource>:<action>} permission from
+ *   {@link PermissionAuthorizationManager}, granted through roles</li>
  * </ul>
  */
 @Configuration
@@ -58,13 +58,11 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/").permitAll()
                         .requestMatchers(HttpMethod.POST,
-                                auth + "/register", auth + "/login", auth + "/refresh", auth + "/logout").permitAll()
-                        .requestMatchers(apiPrefix + "/users/**").hasRole("ADMIN")
+                                auth + "/register", auth + "/login", auth + "/refresh", auth + "/logout",
+                                auth + "/2fa/verify", auth + "/passkeys/login/options", auth + "/passkeys/login/verify").permitAll()
                         .requestMatchers(auth + "/**").authenticated()
-                        .requestMatchers(HttpMethod.GET, apiPrefix + "/**").authenticated()
-                        .requestMatchers(HttpMethod.POST, apiPrefix + "/**").hasAnyRole("ADMIN", "MANAGER")
-                        .requestMatchers(HttpMethod.PUT, apiPrefix + "/**").hasAnyRole("ADMIN", "MANAGER")
-                        .requestMatchers(HttpMethod.DELETE, apiPrefix + "/**").hasRole("ADMIN")
+                        // Everything else under the API needs the matching "<resource>:<action>" permission
+                        .requestMatchers(apiPrefix + "/**").access(new PermissionAuthorizationManager(apiPrefix))
                         .anyRequest().denyAll())
                 .addFilterBefore(new JwtAuthenticationFilter(jwtTokenProvider, userDetailsService),
                         UsernamePasswordAuthenticationFilter.class);

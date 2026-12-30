@@ -6,7 +6,7 @@ import lombok.Data;
 
 @Data
 @AllArgsConstructor
-public class AuthResponse {
+public final class AuthResponse implements LoginResult {
     private String accessToken;
     private String refreshToken;
     private String tokenType;

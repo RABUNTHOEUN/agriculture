@@ -51,6 +51,10 @@ public class RevenueService implements IRevenueService{
         updateRevenue.setProductName(revenue.getProductName());
         updateRevenue.setRevenueAmount(revenue.getRevenueAmount());
         updateRevenue.setRevenueDate(revenue.getRevenueDate());
+        // Moving to another farm: load it so a missing ID is a 404, not a broken reference
+        if (revenue.getFarmId() != null && !revenue.getFarmId().equals(updateRevenue.getFarmId())) {
+            updateRevenue.setFarm(farmService.getFarmById(revenue.getFarmId()));
+        }
         return revenueRepository.save(updateRevenue);
     }
 

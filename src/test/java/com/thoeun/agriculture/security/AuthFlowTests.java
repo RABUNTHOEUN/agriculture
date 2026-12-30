@@ -298,6 +298,52 @@ class AuthFlowTests {
         login(username, PASSWORD).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void adminCanEditUserDetails() throws Exception {
+        String admin = adminToken();
+        String username = uniqueName();
+        long userId = register(username).get("user").get("userId").asLong();
+        String taken = uniqueName();
+        register(taken);
+
+        String renamed = "r" + username;
+        mvc.perform(json(withToken(put("/api/v1/users/" + userId), admin),
+                        Map.of("username", renamed, "email", "NEW-" + username + "@Example.com", "firstName", " Dara ", "lastName", "")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.username").value(renamed))
+                .andExpect(jsonPath("$.data.email").value("new-" + username + "@example.com"))
+                .andExpect(jsonPath("$.data.firstName").value("Dara"))
+                .andExpect(jsonPath("$.data.lastName").doesNotExist());
+        login(renamed, PASSWORD).andExpect(status().isOk());
+
+        // Another user's username or email: 409. Keeping your own: fine.
+        mvc.perform(json(withToken(put("/api/v1/users/" + userId), admin), Map.of("username", taken, "email", "x" + username + "@example.com")))
+                .andExpect(status().isConflict());
+        mvc.perform(json(withToken(put("/api/v1/users/" + userId), admin), Map.of("username", renamed, "email", taken + "@example.com")))
+                .andExpect(status().isConflict());
+        mvc.perform(json(withToken(put("/api/v1/users/" + userId), admin), Map.of("username", renamed, "email", "new-" + username + "@example.com")))
+                .andExpect(status().isOk());
+        mvc.perform(json(withToken(put("/api/v1/users/" + userId), admin), Map.of("username", "1bad", "email", "nope")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void usersCanEditTheirOwnProfileButNotOthers() throws Exception {
+        String username = uniqueName();
+        JsonNode session = register(username);
+        String token = session.get("accessToken").asText();
+
+        mvc.perform(json(withToken(put(AUTH + "/me"), token), Map.of("email", "me-" + username + "@example.com", "firstName", "Sok", "lastName", "Chan")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.username").value(username))
+                .andExpect(jsonPath("$.data.firstName").value("Sok"));
+        mvc.perform(withToken(get(AUTH + "/me"), token)).andExpect(jsonPath("$.data.email").value("me-" + username + "@example.com"));
+
+        long other = register(uniqueName()).get("user").get("userId").asLong();
+        mvc.perform(json(withToken(put("/api/v1/users/" + other), token), Map.of("username", "hijack" + username, "email", "h@example.com")))
+                .andExpect(status().isForbidden());
+    }
+
     // ---------- CORS ----------
 
     @Test

@@ -52,6 +52,10 @@ public class ExpenseService implements IExpenseService{
         updateExpenses.setAmount(expenses.getAmount());
         updateExpenses.setExpenseDate(expenses.getExpenseDate());
         updateExpenses.setDescription(expenses.getDescription());
+        // Moving to another farm: load it so a missing ID is a 404, not a broken reference
+        if (expenses.getFarmId() != null && !expenses.getFarmId().equals(updateExpenses.getFarmId())) {
+            updateExpenses.setFarm(farmService.getFarmById(expenses.getFarmId()));
+        }
         return expensesRepository.save(updateExpenses);
     }
 

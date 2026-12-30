@@ -53,6 +53,10 @@ public class LivestockService implements ILivestockService {
         updateLivestock.setDateOfBirth(livestock.getDateOfBirth());
         updateLivestock.setHealthStatus(livestock.getHealthStatus());
         updateLivestock.setVaccinationDate(livestock.getVaccinationDate());
+        // Moving to another farm: load it so a missing ID is a 404, not a broken reference
+        if (livestock.getFarmId() != null && !livestock.getFarmId().equals(updateLivestock.getFarmId())) {
+            updateLivestock.setFarm(farmService.getFarmById(livestock.getFarmId()));
+        }
         return livestockRepository.save(updateLivestock);
     }
 

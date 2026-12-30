@@ -54,6 +54,10 @@ public class SustainabilityPracticeService implements ISustainabilityPracticeSer
         updateSustainabilityPractices.setPracticeName(sustainabilityPractices.getPracticeName());
         updateSustainabilityPractices.setImplementationDate(sustainabilityPractices.getImplementationDate());
         updateSustainabilityPractices.setCertificationReceived(sustainabilityPractices.getCertificationReceived());
+        // Moving to another farm: load it so a missing ID is a 404, not a broken reference
+        if (sustainabilityPractices.getFarmId() != null && !sustainabilityPractices.getFarmId().equals(updateSustainabilityPractices.getFarmId())) {
+            updateSustainabilityPractices.setFarm(farmService.getFarmById(sustainabilityPractices.getFarmId()));
+        }
         return sustainabilityPracticesRepository.save(updateSustainabilityPractices);
     }
 

@@ -55,6 +55,10 @@ public class WeatherDataService implements IWeatherDataService{
         updateWeatherData.setRainfall(weatherData.getRainfall());
         updateWeatherData.setWindSpeed(weatherData.getWindSpeed());
         updateWeatherData.setWeatherDate(weatherData.getWeatherDate());
+        // Moving to another farm: load it so a missing ID is a 404, not a broken reference
+        if (weatherData.getFarmId() != null && !weatherData.getFarmId().equals(updateWeatherData.getFarmId())) {
+            updateWeatherData.setFarm(farmService.getFarmById(weatherData.getFarmId()));
+        }
         return weatherDataRepository.save(updateWeatherData);
     }
 

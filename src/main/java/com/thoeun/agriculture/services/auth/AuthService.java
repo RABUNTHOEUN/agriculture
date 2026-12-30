@@ -3,6 +3,8 @@ package com.thoeun.agriculture.services.auth;
 import com.thoeun.agriculture.dto.auth.AuthResponse;
 import com.thoeun.agriculture.dto.auth.ChangePasswordRequest;
 import com.thoeun.agriculture.dto.auth.LoginRequest;
+import com.thoeun.agriculture.dto.auth.LoginResult;
+import com.thoeun.agriculture.dto.auth.MfaChallengeResponse;
 import com.thoeun.agriculture.dto.auth.RegisterRequest;
 import com.thoeun.agriculture.dto.user.UserResponse;
 import com.thoeun.agriculture.exceptions.AlreadyExistsException;
@@ -11,6 +13,7 @@ import com.thoeun.agriculture.exceptions.InvalidTokenException;
 import com.thoeun.agriculture.exceptions.ResourceNotFoundException;
 import com.thoeun.agriculture.models.Role;
 import com.thoeun.agriculture.models.User;
+import com.thoeun.agriculture.repository.RoleRepository;
 import com.thoeun.agriculture.repository.UserRepository;
 import com.thoeun.agriculture.security.AuthProperties;
 import com.thoeun.agriculture.security.JwtTokenProvider;
@@ -31,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -43,6 +47,7 @@ public class AuthService implements IAuthService {
     private static final String INVALID_CREDENTIALS = "Invalid username or password";
 
     private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final RefreshTokenService refreshTokenService;
@@ -63,7 +68,9 @@ public class AuthService implements IAuthService {
             throw new AccessDeniedException("Self-registration is disabled");
         }
         User user = createUser(request.getUsername(), request.getEmail(), request.getPassword(),
-                request.getFirstName(), request.getLastName(), Set.of(Role.VIEWER));
+                request.getFirstName(), request.getLastName(),
+                // Self-registration gets VIEWER (if an admin deleted its permissions, the account can't see data yet)
+                roleRepository.findByName(Role.VIEWER).map(Set::of).orElse(Set.of()));
         log.info("Registered userId={}", user.getUserId());
         return issueTokens(user);
     }
@@ -100,7 +107,7 @@ public class AuthService implements IAuthService {
     // Failed-attempt counters must be saved even though the login throws
     @Override
     @Transactional(noRollbackFor = AuthenticationException.class)
-    public AuthResponse login(LoginRequest request) {
+    public LoginResult login(LoginRequest request) {
         String identifier = request.getUsername().trim();
         Optional<User> found = userRepository.findByUsername(identifier)
                 .or(() -> userRepository.findByEmailIgnoreCase(identifier));
@@ -124,6 +131,17 @@ public class AuthService implements IAuthService {
             throw new DisabledException("Account is disabled");
         }
 
+        if (user.isTotpEnabled()) {
+            // Failed attempts are deliberately not reset here: otherwise re-entering the
+            // password would grant a fresh batch of 2FA code guesses
+            return new MfaChallengeResponse(true, jwtTokenProvider.generateMfaToken(user), List.of("totp", "recovery"));
+        }
+        return completeLogin(user);
+    }
+
+    /** Final step of every successful sign-in (password, password + 2FA, or passkey). */
+    @Transactional
+    public AuthResponse completeLogin(User user) {
         user.setFailedLoginAttempts(0);
         user.setLockedUntil(null);
         user.setLastLoginAt(Instant.now());
@@ -131,7 +149,7 @@ public class AuthService implements IAuthService {
         return issueTokens(user);
     }
 
-    private void recordFailedAttempt(User user) {
+    public void recordFailedAttempt(User user) {
         int attempts = user.getFailedLoginAttempts() + 1;
         if (attempts >= properties.maxFailedAttempts()) {
             user.setLockedUntil(Instant.now().plus(properties.lockDuration()));
@@ -214,7 +232,7 @@ public class AuthService implements IAuthService {
     }
 
     // BCrypt only looks at 72 bytes and the encoder rejects longer input, so treat it as a mismatch
-    private boolean passwordMatches(String raw, String hash) {
+    public boolean passwordMatches(String raw, String hash) {
         if (raw.getBytes(StandardCharsets.UTF_8).length > PasswordPolicyValidator.MAX_BYTES) {
             passwordEncoder.matches("x", dummyHash);
             return false;

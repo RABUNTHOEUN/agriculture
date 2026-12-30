@@ -3,11 +3,15 @@ package com.thoeun.agriculture.controllers;
 import com.thoeun.agriculture.dto.auth.AuthResponse;
 import com.thoeun.agriculture.dto.auth.ChangePasswordRequest;
 import com.thoeun.agriculture.dto.auth.LoginRequest;
+import com.thoeun.agriculture.dto.auth.LoginResult;
+import com.thoeun.agriculture.dto.auth.MfaChallengeResponse;
 import com.thoeun.agriculture.dto.auth.RefreshTokenRequest;
 import com.thoeun.agriculture.dto.auth.RegisterRequest;
+import com.thoeun.agriculture.dto.user.UpdateProfileRequest;
 import com.thoeun.agriculture.response.ApiResponse;
 import com.thoeun.agriculture.security.UserDetailsImpl;
 import com.thoeun.agriculture.services.auth.IAuthService;
+import com.thoeun.agriculture.services.user.IUserService;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -26,6 +30,7 @@ import static org.springframework.http.HttpStatus.CREATED;
 public class AuthController {
 
     private final IAuthService authService;
+    private final IUserService userService;
 
     @PostMapping("/register")
     public ResponseEntity<ApiResponse> register(@Valid @RequestBody RegisterRequest request) {
@@ -35,7 +40,9 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<ApiResponse> login(@Valid @RequestBody LoginRequest request) {
-        return ResponseEntity.ok(new ApiResponse("Login successful", authService.login(request)));
+        LoginResult result = authService.login(request);
+        String message = result instanceof MfaChallengeResponse ? "Two-factor code required" : "Login successful";
+        return ResponseEntity.ok(new ApiResponse(message, result));
     }
 
     @PostMapping("/refresh")
@@ -59,6 +66,13 @@ public class AuthController {
     @GetMapping("/me")
     public ResponseEntity<ApiResponse> me(@AuthenticationPrincipal UserDetailsImpl principal) {
         return ResponseEntity.ok(new ApiResponse("Success", authService.getCurrentUser(principal.getId())));
+    }
+
+    @PutMapping("/me")
+    public ResponseEntity<ApiResponse> updateProfile(@AuthenticationPrincipal UserDetailsImpl principal,
+                                                     @Valid @RequestBody UpdateProfileRequest request) {
+        return ResponseEntity.ok(new ApiResponse("Profile updated",
+                userService.updateDetails(principal.getId(), principal.getId(), null, request.email(), request.firstName(), request.lastName())));
     }
 
     @PostMapping("/change-password")

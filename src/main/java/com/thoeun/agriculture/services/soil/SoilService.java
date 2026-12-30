@@ -57,6 +57,10 @@ public class SoilService implements ISoilService{
         updateSoil.setPotassiumLevel(soil.getPotassiumLevel());
         updateSoil.setMoistureLevel(soil.getMoistureLevel());
         updateSoil.setTestDate(soil.getTestDate());
+        // Moving to another field: load it so a missing ID is a 404, not a broken reference
+        if (soil.getFieldId() != null && !soil.getFieldId().equals(updateSoil.getFieldId())) {
+            updateSoil.setField(fieldService.getFieldById(soil.getFieldId()));
+        }
         return soilRepository.save(updateSoil);
     }
 

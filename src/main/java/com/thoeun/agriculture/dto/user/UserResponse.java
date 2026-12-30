@@ -1,13 +1,11 @@
 package com.thoeun.agriculture.dto.user;
 
-import com.thoeun.agriculture.models.Role;
 import com.thoeun.agriculture.models.User;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 
 import java.time.Instant;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.List;
 
 // Public view of a User: never exposes the password hash or lockout counters
 @Data
@@ -18,9 +16,12 @@ public class UserResponse {
     private String email;
     private String firstName;
     private String lastName;
-    private Set<Role> roles;
+    private List<String> roles;
+    // Effective permissions (union of the roles), for the UI to show or hide actions
+    private List<String> permissions;
     private boolean enabled;
     private boolean locked;
+    private boolean twoFactorEnabled;
     private Instant createdAt;
     private Instant lastLoginAt;
 
@@ -31,9 +32,11 @@ public class UserResponse {
                 user.getEmail(),
                 user.getFirstName(),
                 user.getLastName(),
-                new TreeSet<>(user.getRoles()),
+                user.getRoles().stream().map(r -> r.getName()).sorted().toList(),
+                user.permissions().stream().sorted().toList(),
                 user.isEnabled(),
                 user.isLocked(),
+                user.isTotpEnabled(),
                 user.getCreatedAt(),
                 user.getLastLoginAt());
     }

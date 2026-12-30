@@ -1,6 +1,5 @@
 package com.thoeun.agriculture.dto.user;
 
-import com.thoeun.agriculture.models.Role;
 import jakarta.validation.constraints.NotEmpty;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -14,5 +13,6 @@ import java.util.Set;
 public class UpdateRolesRequest {
 
     @NotEmpty(message = "At least one role is required")
-    private Set<Role> roles;
+    // Role names, e.g. ["MANAGER"]
+    private Set<String> roles;
 }

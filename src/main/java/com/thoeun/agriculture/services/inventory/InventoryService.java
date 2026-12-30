@@ -55,6 +55,10 @@ public class InventoryService implements IInventoryService {
         updateInventory.setQuantity(inventory.getQuantity());
         updateInventory.setAvailableFrom(inventory.getAvailableFrom());
         updateInventory.setPricePerUnit(inventory.getPricePerUnit());
+        // Moving to another farm: load it so a missing ID is a 404, not a broken reference
+        if (inventory.getFarmId() != null && !inventory.getFarmId().equals(updateInventory.getFarmId())) {
+            updateInventory.setFarm(farmService.getFarmById(inventory.getFarmId()));
+        }
         return inventoryRepository.save(updateInventory);
     }
 

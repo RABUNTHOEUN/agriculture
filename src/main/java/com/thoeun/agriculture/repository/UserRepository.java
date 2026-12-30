@@ -1,6 +1,5 @@
 package com.thoeun.agriculture.repository;
 
-import com.thoeun.agriculture.models.Role;
 import com.thoeun.agriculture.models.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
@@ -13,11 +12,17 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByEmailIgnoreCase(String email);
 
+    Optional<User> findByWebauthnUserHandle(String webauthnUserHandle);
+
     boolean existsByUsername(String username);
 
     boolean existsByEmailIgnoreCase(String email);
 
-    boolean existsByRolesContaining(Role role);
+    boolean existsByUsernameAndUserIdNot(String username, Long userId);
 
-    long countByRolesContainingAndEnabledTrue(Role role);
+    boolean existsByEmailIgnoreCaseAndUserIdNot(String email, Long userId);
+
+    boolean existsByRoles_Name(String roleName);
+
+    long countByRoles_NameAndEnabledTrue(String roleName);
 }

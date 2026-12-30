@@ -63,6 +63,10 @@ public class CropService implements ICropService{
         updateCrop.setHarvestDate(crop.getHarvestDate());
         updateCrop.setExpectedYield(crop.getExpectedYield());
         updateCrop.setActualYield(crop.getActualYield());
+        // Moving to another field: load it so a missing ID is a 404, not a broken reference
+        if (crop.getFieldId() != null && !crop.getFieldId().equals(updateCrop.getFieldId())) {
+            updateCrop.setField(fieldService.getFieldById(crop.getFieldId()));
+        }
         return cropRepository.save(updateCrop);
     }
 

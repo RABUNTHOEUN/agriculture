@@ -51,6 +51,10 @@ public class IrrigationService implements IIrrigationService{
         updateIrrigation.setWaterUsed(irrigation.getWaterUsed());
         updateIrrigation.setMoistureLevelBefore(irrigation.getMoistureLevelBefore());
         updateIrrigation.setMoistureLevelAfter(irrigation.getMoistureLevelAfter());
+        // Moving to another field: load it so a missing ID is a 404, not a broken reference
+        if (irrigation.getFieldId() != null && !irrigation.getFieldId().equals(updateIrrigation.getFieldId())) {
+            updateIrrigation.setField(fieldService.getFieldById(irrigation.getFieldId()));
+        }
         return irrigationRepository.save(updateIrrigation);
     }
 

@@ -37,10 +37,11 @@ public class User {
     @Column(length = 50)
     private String lastName;
 
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))
-    @Enumerated(EnumType.STRING)
-    @Column(name = "role", nullable = false, length = 20)
+    // "user_role_links", not "user_roles": that name holds the pre-RBAC enum table, migrated by RoleSeeder
+    @ManyToMany(fetch = FetchType.EAGER)
+    @JoinTable(name = "user_role_links",
+            joinColumns = @JoinColumn(name = "user_id"),
+            inverseJoinColumns = @JoinColumn(name = "role_id"))
     @Builder.Default
     private Set<Role> roles = new HashSet<>();
 
@@ -60,11 +61,39 @@ public class User {
     @Builder.Default
     private int tokenVersion = 0;
 
+    // AES-GCM encrypted authenticator-app secret; set by 2FA setup, active once totpEnabled
+    @Column(length = 255)
+    private String totpSecret;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean totpEnabled = false;
+
+    // Last accepted TOTP time step, so the same code can't be used twice
+    @Column(nullable = false)
+    @Builder.Default
+    private long totpLastStep = 0;
+
+    // Random, non-identifying WebAuthn user handle (base64url), created with the first passkey
+    @Column(length = 100, unique = true)
+    private String webauthnUserHandle;
+
     private Instant lastLoginAt;
 
     @Column(nullable = false, updatable = false)
     @Builder.Default
     private Instant createdAt = Instant.now();
+
+    public boolean hasRole(String name) {
+        return roles.stream().anyMatch(r -> r.getName().equals(name));
+    }
+
+    /** Union of all role permissions. */
+    public Set<String> permissions() {
+        Set<String> all = new HashSet<>();
+        roles.forEach(r -> all.addAll(r.getPermissions()));
+        return all;
+    }
 
     public boolean isLocked() {
         return lockedUntil != null && lockedUntil.isAfter(Instant.now());

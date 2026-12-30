@@ -33,6 +33,23 @@ app:
     registration-enabled: ${AUTH_REGISTRATION_ENABLED:true}
     max-failed-attempts: 5
     lock-duration: 15m
+    # Base64 AES key (16/24/32 bytes) encrypting authenticator-app secrets at rest.
+    # If empty, a key is derived from JWT_SECRET; set it explicitly in production.
+    encryption-key: ${AUTH_ENCRYPTION_KEY:}
+    # How long the password step's "now enter your code" ticket stays valid
+    mfa-token-ttl: 5m
+    webauthn:
+      # Passkeys are bound to this domain forever: set it to the production domain (no scheme/port)
+      rp-id: ${WEBAUTHN_RP_ID:localhost}
+      rp-name: AGC Farm
+      # Comma-separated origins the dashboard is served from
+      origins: ${WEBAUTHN_ORIGINS:http://localhost:3000}
+    # Platform owner, created at startup if missing (never overwritten). Holds the locked
+    # SUPER_ADMIN role with every permission. Change this password after the first sign-in.
+    super-admin:
+      username: ${SUPERADMIN_USERNAME:superadmin}
+      email: ${SUPERADMIN_EMAIL:superadmin@localhost}
+      password: ${SUPERADMIN_PASSWORD:super123}
     # Creates an ADMIN account at startup when no admin exists yet.
     bootstrap-admin:
       username: ${ADMIN_USERNAME:}
