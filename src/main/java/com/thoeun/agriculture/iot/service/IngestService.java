@@ -38,16 +38,18 @@ public class IngestService {
     private final AlertService alerts;
     private final AutomationService automations;
     private final IotProperties properties;
+    private final OfflineMonitor offlineMonitor;
 
     @Transactional
     public IngestResponse ingest(IotDevice device, IngestRequest request) {
         Instant now = Instant.now();
         Instant lastSeen = device.getLastSeenAt();
-        if (lastSeen == null || lastSeen.isBefore(now.minus(properties.onlineWindow()))) {
+        if (lastSeen == null || lastSeen.isBefore(now.minus(device.onlineWindow(properties.onlineWindow())))) {
             log.info("Device connected: {} (#{}){}", device.getName(), device.getDeviceId(),
                     lastSeen == null ? ", first time" : ", back after " + humanize(Duration.between(lastSeen, now)));
         }
         device.setLastSeenAt(now);
+        offlineMonitor.resolveOnReport(device);
         if (request.battery() != null) {
             device.setBatteryLevel(request.battery());
         }
@@ -89,7 +91,7 @@ public class IngestService {
         return new IngestResponse(saved.size(), opened, queued, pending);
     }
 
-    private static String humanize(Duration d) {
+    static String humanize(Duration d) {
         if (d.toDays() > 0) return d.toDays() + " d";
         if (d.toHours() > 0) return d.toHours() + " h";
         return d.toMinutes() + " min";

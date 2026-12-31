@@ -8,6 +8,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.TenantId;
 
+import java.time.Duration;
 import java.time.Instant;
 
 /** A sensor or controller in the field. Authenticates to the device API with a secret key. */
@@ -70,9 +71,25 @@ public class IotDevice {
     @Column(length = 50)
     private String firmwareVersion;
 
+    // Offline alerts: null = on. A boxed Boolean because adding a NOT NULL column to existing
+    // MySQL rows fills in false, which would silently turn them off
+    private Boolean offlineAlerts;
+
+    // Minutes without data before the device counts as offline; null = app.iot.online-window
+    private Integer offlineAfterMinutes;
+
     @Column(nullable = false, updatable = false)
     @Builder.Default
     private Instant createdAt = Instant.now();
+
+    public boolean offlineAlertsEnabled() {
+        return offlineAlerts == null || offlineAlerts;
+    }
+
+    /** How long this device may stay silent before it counts as offline. */
+    public Duration onlineWindow(Duration fallback) {
+        return offlineAfterMinutes == null ? fallback : Duration.ofMinutes(offlineAfterMinutes);
+    }
 
     @JsonProperty("farmId")
     public Long getFarmId() {

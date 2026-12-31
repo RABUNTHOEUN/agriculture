@@ -34,22 +34,29 @@ public final class IotDtos {
             @Size(max = 255) String description,
             @NotNull(message = "farmId is required") Long farmId,
             Long fieldId,
-            Boolean enabled) {
+            Boolean enabled,
+            // Null = on
+            Boolean offlineAlerts,
+            // Null = the default online window (app.iot.online-window); up to a week
+            @Min(value = 1, message = "Offline after must be at least 1 minute") @Max(value = 10080, message = "Offline after can be at most 10080 minutes (a week)")
+            Integer offlineAfterMinutes) {
     }
 
     public record DeviceResponse(Long deviceId, String name, IotEnums.DeviceKind kind, String description,
                                  Long farmId, String farmName, Long fieldId, String fieldName, boolean enabled,
                                  boolean online, Instant lastSeenAt, Double batteryLevel, Integer signalStrength,
-                                 String firmwareVersion, String apiKeyPrefix, Instant createdAt) {
+                                 String firmwareVersion, String apiKeyPrefix, Instant createdAt,
+                                 boolean offlineAlerts, Integer offlineAfterMinutes) {
         public static DeviceResponse from(IotDevice d, Duration onlineWindow) {
             boolean online = d.isEnabled() && d.getLastSeenAt() != null
-                    && d.getLastSeenAt().isAfter(Instant.now().minus(onlineWindow));
+                    && d.getLastSeenAt().isAfter(Instant.now().minus(d.onlineWindow(onlineWindow)));
             return new DeviceResponse(d.getDeviceId(), d.getName(), d.getKind(), d.getDescription(),
                     d.getFarm().getFarmId(), d.getFarm().getName(),
                     d.getField() == null ? null : d.getField().getFieldId(),
                     d.getField() == null ? null : d.getField().getFieldName(),
                     d.isEnabled(), online, d.getLastSeenAt(), d.getBatteryLevel(), d.getSignalStrength(),
-                    d.getFirmwareVersion(), d.getApiKeyPrefix(), d.getCreatedAt());
+                    d.getFirmwareVersion(), d.getApiKeyPrefix(), d.getCreatedAt(),
+                    d.offlineAlertsEnabled(), d.getOfflineAfterMinutes());
         }
     }
 
@@ -147,7 +154,9 @@ public final class IotDtos {
                                 IotEnums.Severity severity, IotEnums.AlertStatus status, Instant createdAt,
                                 Instant acknowledgedAt, String acknowledgedBy, Instant resolvedAt, String resolvedBy) {
         public static AlertResponse from(Alert a) {
-            return new AlertResponse(a.getAlertId(), a.getRule().getAlertRuleId(), a.getRule().getName(),
+            AlertRule rule = a.getRule();
+            return new AlertResponse(a.getAlertId(), rule == null ? null : rule.getAlertRuleId(),
+                    rule == null ? "Device offline" : rule.getName(),
                     a.getDevice().getDeviceId(), a.getDevice().getName(), a.getMetric(), a.getTriggerValue(), a.getLastValue(),
                     a.getMessage(), a.getSeverity(), a.getStatus(), a.getCreatedAt(), a.getAcknowledgedAt(),
                     a.getAcknowledgedBy(), a.getResolvedAt(), a.getResolvedBy());

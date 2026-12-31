@@ -256,6 +256,15 @@ In the Serial Monitor, `[tank] no echo` means wiring: check TRIG and ECHO aren't
 - **Manual command (controllers):** open the device, **Commands → Send a command**, choose _Irrigate for a duration_ and set the minutes. The ESP32 picks it up within 15 seconds. When it finishes, the command shows **Succeeded** and an irrigation record is logged on the field.
 - **Automation:** **IoT → Automations → Add automation**. For example _when soil moisture < 25 % on North field probe → IRRIGATE on Pump controller for 20 min, cooldown 60 min_. The sensor and the pump can be the same ESP32 or two different ones. The cooldown stops a dry spell from sending a command on every reading, and a new command is never sent while the last one is still running.
 
+**If the device goes quiet** (power cut, Wi-Fi down, broken board), it can't say so itself: the server notices the silence. When a device that has reported before sends nothing for **10 minutes**:
+- it shows **Offline** on the Devices page;
+- a **Device offline** alert opens (WARNING) in **IoT → Alerts** and the header bell;
+- the backend console warns: `Device offline: Sensor1 (#1), last seen 10 min ago. Opened alert #7`.
+
+When it reports again, the alert resolves itself and the console logs `Device back online`. The check runs every minute.
+
+Per device (**Edit device**): turn off *Alert me when this device goes offline*, or set *Offline after* in minutes. Use a longer time for a device that sleeps between readings, e.g. `120` for one that reports every hour, so it isn't flagged between reports. Empty means the default, `IOT_ONLINE_WINDOW`.
+
 Commands that aren't picked up within 10 minutes expire (change with `IOT_COMMAND_TTL`). A device counts as online if it reported within the last 10 minutes (`IOT_ONLINE_WINDOW`).
 
 ## 10. Going to production

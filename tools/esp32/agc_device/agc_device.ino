@@ -51,6 +51,7 @@ const int ECHO_PIN = 18;            // HC-SR04 ECHO, through a voltage divider (
 // Tank calibration: distance from the sensor down to the water, in cm (see the guide)
 const float TANK_EMPTY_CM = 150.0; // when the tank is empty (sensor to the bottom)
 const float TANK_FULL_CM = 20.0;   // when it's full (keep >= 20: the HC-SR04 can't measure closer)
+#define TANK_DEBUG 1               // 1 = print every ping in the Serial Monitor, 0 = only the result
 
 // Soil sensor calibration: raw reading in dry air and in a glass of water (see the guide)
 const int SOIL_DRY_RAW = 3200;
@@ -196,7 +197,13 @@ float readDistanceCm()
     unsigned long us = pulseIn(ECHO_PIN, HIGH, 30000); // 30 ms: about 5 m
     if (us > 0)
       samples[n++] = us * 0.0343 / 2; // speed of sound, there and back
-    delay(60);                        // let the last echo die out
+#if TANK_DEBUG
+    if (us > 0)
+      Serial.printf("[tank] ping %d: %lu us = %.1f cm\n", i + 1, us, us * 0.0343 / 2);
+    else
+      Serial.printf("[tank] ping %d: no echo\n", i + 1);
+#endif
+    delay(60); // let the last echo die out
   }
   if (n == 0)
     return NAN;

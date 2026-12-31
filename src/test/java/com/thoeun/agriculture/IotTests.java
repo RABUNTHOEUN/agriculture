@@ -1,5 +1,6 @@
 package com.thoeun.agriculture;
 
+import com.thoeun.agriculture.iot.service.OfflineMonitor;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +15,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +40,9 @@ class IotTests {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private OfflineMonitor offlineMonitor;
 
     private String admin;
     private long farmId;
@@ -225,6 +231,50 @@ class IotTests {
     }
 
     // ---------- helpers ----------
+
+    @Test
+    void silentDevicesRaiseAnOfflineAlertThatResolvesWhenTheyReport() throws Exception {
+        Device probe = device("Tank probe", "SENSOR");
+        Device quiet = device("Quiet probe", "SENSOR");
+        Device never = device("Unplugged probe", "SENSOR");
+        mvc.perform(json(auth(put(API + "/devices/" + probe.id)), Map.of("name", "Tank probe", "kind", "SENSOR",
+                        "farmId", farmId, "offlineAfterMinutes", 5)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.offlineAfterMinutes").value(5))
+                .andExpect(jsonPath("$.data.offlineAlerts").value(true));
+        mvc.perform(json(auth(put(API + "/devices/" + quiet.id)), Map.of("name", "Quiet probe", "kind", "SENSOR",
+                        "farmId", farmId, "offlineAfterMinutes", 5, "offlineAlerts", false)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.offlineAlerts").value(false));
+        mvc.perform(json(auth(put(API + "/devices/" + probe.id)), Map.of("name", "Tank probe", "kind", "SENSOR",
+                "farmId", farmId, "offlineAfterMinutes", 0))).andExpect(status().isBadRequest());
+        ingest(probe, reading("water_level", 70), null).andExpect(status().isAccepted());
+        ingest(quiet, reading("water_level", 70), null).andExpect(status().isAccepted());
+
+        // Within its 5 minutes: still online, no alert
+        offlineMonitor.check(Instant.now().plus(Duration.ofMinutes(3)));
+        assertThat(data(mvc.perform(auth(get(API + "/devices/" + probe.id + "/alerts"))))).isEmpty();
+
+        // Silent for 6 minutes: one WARNING alert, raised once however often the check runs
+        offlineMonitor.check(Instant.now().plus(Duration.ofMinutes(6)));
+        offlineMonitor.check(Instant.now().plus(Duration.ofMinutes(7)));
+        JsonNode alerts = data(mvc.perform(auth(get(API + "/devices/" + probe.id + "/alerts"))));
+        assertThat(alerts).hasSize(1);
+        assertThat(alerts.get(0).get("metric").asText()).isEqualTo("offline");
+        assertThat(alerts.get(0).get("status").asText()).isEqualTo("OPEN");
+        assertThat(alerts.get(0).get("severity").asText()).isEqualTo("WARNING");
+        assertThat(alerts.get(0).get("alertRuleId").isNull()).isTrue();
+        assertThat(alerts.get(0).get("ruleName").asText()).isEqualTo("Device offline");
+        assertThat(alerts.get(0).get("message").asText()).startsWith("Tank probe is offline: no data for");
+        assertThat(alerts.get(0).get("lastValue").asDouble()).isEqualTo(7);
+        // Offline alerts turned off, and never-seen devices, raise nothing
+        assertThat(data(mvc.perform(auth(get(API + "/devices/" + quiet.id + "/alerts"))))).isEmpty();
+        assertThat(data(mvc.perform(auth(get(API + "/devices/" + never.id + "/alerts"))))).isEmpty();
+
+        // Reporting again resolves it
+        ingest(probe, reading("water_level", 68), null).andExpect(status().isAccepted());
+        JsonNode after = data(mvc.perform(auth(get(API + "/devices/" + probe.id + "/alerts"))));
+        assertThat(after.get(0).get("status").asText()).isEqualTo("RESOLVED");
+        assertThat(after.get(0).get("resolvedBy").asText()).isEqualTo("system");
+    }
 
     private Device device(String name, String kind) throws Exception {
         JsonNode created = data(mvc.perform(json(auth(post(API + "/devices")),

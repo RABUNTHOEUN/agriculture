@@ -61,6 +61,8 @@ public class DeviceService {
                 .apiKeyHash(DeviceKeys.hash(key))
                 .apiKeyPrefix(DeviceKeys.displayPrefix(key))
                 .enabled(request.enabled() == null || request.enabled())
+                .offlineAlerts(request.offlineAlerts())
+                .offlineAfterMinutes(request.offlineAfterMinutes())
                 .build();
         applyLocation(device, request.farmId(), request.fieldId());
         return new DeviceWithKey(toResponse(devices.save(device)), key);
@@ -75,6 +77,8 @@ public class DeviceService {
         if (request.enabled() != null) {
             device.setEnabled(request.enabled());
         }
+        device.setOfflineAlerts(request.offlineAlerts());
+        device.setOfflineAfterMinutes(request.offlineAfterMinutes());
         applyLocation(device, request.farmId(), request.fieldId());
         return toResponse(devices.save(device));
     }

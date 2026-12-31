@@ -22,6 +22,11 @@ public interface AlertRepository extends JpaRepository<Alert, Long> {
 
     long countByStatus(IotEnums.AlertStatus status);
 
+    // "Device offline" alerts are the ones without a rule
+    List<Alert> findByRuleIsNullAndStatusIn(Collection<IotEnums.AlertStatus> statuses);
+
+    List<Alert> findByDeviceAndRuleIsNullAndStatusIn(IotDevice device, Collection<IotEnums.AlertStatus> statuses);
+
     @Modifying
     @Query("delete from Alert a where a.device = :device")
     void deleteByDevice(@Param("device") IotDevice device);

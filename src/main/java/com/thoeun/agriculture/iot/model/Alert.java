@@ -24,8 +24,9 @@ public class Alert {
     @Column(name = "organization_id")
     private Long organizationId;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "alert_rule_id", nullable = false)
+    // Null for "device offline" alerts, which the system raises without a rule (OfflineMonitor)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "alert_rule_id")
     private AlertRule rule;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
