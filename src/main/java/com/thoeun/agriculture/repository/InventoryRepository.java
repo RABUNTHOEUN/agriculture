@@ -9,5 +9,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface InventoryRepository extends JpaRepository<Inventory, Long> {
     boolean existsByProductName(String productName);
+
+    boolean existsByWarehouse(com.thoeun.agriculture.stock.Warehouse warehouse);
 }
 

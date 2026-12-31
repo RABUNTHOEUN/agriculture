@@ -1,6 +1,5 @@
 package com.thoeun.agriculture.services.crops;
 
-import com.thoeun.agriculture.exceptions.AlreadyExistsException;
 import com.thoeun.agriculture.exceptions.ResourceNotFoundException;
 import com.thoeun.agriculture.models.Crop;
 import com.thoeun.agriculture.models.Farm;
@@ -27,8 +26,8 @@ public class CropService implements ICropService{
         if (field == null) {
             throw  new ResourceNotFoundException("Field Not Found!");
         }
-        if (cropRepository.existsByCropName(crop.getCropName())) {
-            throw new AlreadyExistsException("Crop with this name already exists");
+        if (crop.getStatus() == null) {
+            crop.setStatus(Crop.CropStatus.PLANTED);
         }
         crop.setField(field);
         return cropRepository.save(crop);
@@ -53,13 +52,16 @@ public class CropService implements ICropService{
     public Crop updateCrop(Long cropId, Crop crop) {
 
         Crop updateCrop = cropRepository.findById(cropId).orElseThrow(() -> new ResourceNotFoundException("Crop not found!"));
-        // Only a rename can collide with another crop
-        if (!updateCrop.getCropName().equals(crop.getCropName())
-                && cropRepository.existsByCropName(crop.getCropName())) {
-            throw new AlreadyExistsException("Crop with this name already exists");
-        }
+        // A crop is one planting cycle, so the same crop name repeats every season
         updateCrop.setCropName(crop.getCropName());
+        updateCrop.setVariety(crop.getVariety());
+        updateCrop.setSeason(crop.getSeason());
         updateCrop.setPlantingDate(crop.getPlantingDate());
+        updateCrop.setAreaPlanted(crop.getAreaPlanted());
+        if (crop.getStatus() != null) {
+            updateCrop.setStatus(crop.getStatus());
+        }
+        updateCrop.setNotes(crop.getNotes());
         updateCrop.setHarvestDate(crop.getHarvestDate());
         updateCrop.setExpectedYield(crop.getExpectedYield());
         updateCrop.setActualYield(crop.getActualYield());

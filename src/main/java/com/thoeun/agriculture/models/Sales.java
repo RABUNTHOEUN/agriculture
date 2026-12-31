@@ -52,6 +52,29 @@ public class Sales {
     @NotNull(message = "Buyer name is required")
     private String buyerName;
 
+    // Optional: the stock item sold. Its stock goes down by quantitySold (see SaleServices)
+    @ManyToOne
+    @JoinColumn(name = "inventory_id")
+    @org.hibernate.annotations.OnDelete(action = org.hibernate.annotations.OnDeleteAction.SET_NULL)
+    @JsonIgnore
+    private Inventory inventory;
+
+    @JsonProperty("inventoryId")
+    public Long getInventoryId() {
+        return inventory != null ? inventory.getInventoryId() : null;
+    }
+
+    @JsonProperty("inventoryId")
+    public void setInventoryId(Long inventoryId) {
+        if (inventoryId == null) {
+            this.inventory = null;
+            return;
+        }
+        Inventory ref = new Inventory();
+        ref.setInventoryId(inventoryId);
+        this.inventory = ref;
+    }
+
     // Getters and Setters
 
     // The parent is exposed and accepted as a plain ID, e.g. {"farmId": 1}

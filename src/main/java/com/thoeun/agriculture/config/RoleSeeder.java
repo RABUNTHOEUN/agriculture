@@ -73,6 +73,37 @@ public class RoleSeeder implements ApplicationRunner {
                 Role.MANAGER, PermissionCatalog.group("IoT", "read", "create", "update"),
                 Role.VIEWER, PermissionCatalog.group("IoT", "read")));
         grantOnce("2027-01-audit-log-permission", Map.of(Role.ADMIN, Set.of("auditLogs:read")));
+        grantForNewResources("2027-01-crop-cycles", "cropActivities", "harvests");
+        grantForNewResources("2027-01-stock", "stockMovements", "warehouses", "suppliers", "purchases", "purchaseItems");
+        grantForNewResources("2027-01-livestock-care", "vaccinations", "breedingRecords", "feedRecords", "productionRecords");
+        grantForNewResources("2027-01-accounting", "invoices", "invoiceItems", "payments", "budgets", "customers");
+        grantForNewResources("2027-01-analytics", "analytics");
+        // Everyone may read the settings (currency, language) and documents; managers may upload
+        grantOnce("2027-01-documents-settings", Map.of(
+                Role.ADMIN, Set.of("documents:read", "documents:create", "documents:delete", "settings:read", "settings:update"),
+                Role.MANAGER, Set.of("documents:read", "documents:create", "settings:read"),
+                Role.VIEWER, Set.of("documents:read", "settings:read")));
+        grantForNewResources("2027-01-marketplace", "products", "salesOrders", "orderItems", "complianceItems");
+        grantForNewResources("2027-01-workforce", "equipment", "maintenance", "employees", "attendance", "workAssignments", "payrolls");
+    }
+
+    /** Farm-data resources added later: ADMIN everything, MANAGER all but delete, VIEWER read. */
+    private void grantForNewResources(String migrationId, String... resources) {
+        Set<String> admin = new HashSet<>();
+        Set<String> manager = new HashSet<>();
+        Set<String> viewer = new HashSet<>();
+        for (String resource : resources) {
+            for (String action : PermissionCatalog.actionsOf(resource)) {
+                admin.add(resource + ":" + action);
+                if (!action.equals("delete")) {
+                    manager.add(resource + ":" + action);
+                }
+                if (action.equals("read")) {
+                    viewer.add(resource + ":" + action);
+                }
+            }
+        }
+        grantOnce(migrationId, Map.of(Role.ADMIN, admin, Role.MANAGER, manager, Role.VIEWER, viewer));
     }
 
     private void grantOnce(String migrationId, Map<String, Set<String>> grants) {

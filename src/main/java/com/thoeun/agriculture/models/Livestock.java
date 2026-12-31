@@ -48,13 +48,22 @@ public class Livestock {
     @NotNull(message = "Health status is required")
     private String healthStatus;
 
-    @NotNull(message = "Vaccination date is required")
+    // Kept at the latest vaccination by VaccinationService; optional for animals with none yet
     @PastOrPresent(message = "Vaccination date cannot be in the future")
     private LocalDate vaccinationDate;
 
     @OneToMany(mappedBy = "livestock", cascade = CascadeType.ALL)
     @JsonIgnore
     private List<HealthRecords> healthRecords = new ArrayList<>();
+
+    @OneToMany(mappedBy = "livestock", cascade = CascadeType.ALL)
+    @JsonIgnore
+    private List<com.thoeun.agriculture.livestockcare.Vaccination> vaccinations = new ArrayList<>();
+
+    // Records where this animal is the mother
+    @OneToMany(mappedBy = "livestock", cascade = CascadeType.ALL)
+    @JsonIgnore
+    private List<com.thoeun.agriculture.livestockcare.BreedingRecord> breedingRecords = new ArrayList<>();
 
     // Getters and Setters
 

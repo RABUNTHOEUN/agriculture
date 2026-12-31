@@ -12,6 +12,11 @@ spring:
     properties:
       hibernate:
         format_sql: true
+  # Document uploads (the controller also checks the 10 MB limit)
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
 
 server:
   error:

@@ -89,7 +89,7 @@ class ResourceCrudTests {
         crud("inventories", "inventoryId",
                 map("farmId", farmId, "productName", "Fertilizer " + s, "quantity", 100,
                         "availableFrom", PAST, "pricePerUnit", 2.5),
-                "quantity", 80, true);
+                "pricePerUnit", 3, true); // quantity is stock, changed only by movements
         crud("sales", "saleId",
                 map("farmId", farmId, "productName", "Rice", "quantitySold", 10, "saleDate", PAST,
                         "revenue", 250, "buyerName", "Market Co"),

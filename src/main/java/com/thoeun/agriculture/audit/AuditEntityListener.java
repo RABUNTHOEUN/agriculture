@@ -1,5 +1,6 @@
 package com.thoeun.agriculture.audit;
 
+import com.thoeun.agriculture.crud.ApiResource;
 import com.thoeun.agriculture.models.Organization;
 import com.thoeun.agriculture.tenancy.TenantContext;
 import org.hibernate.event.spi.EventSource;
@@ -33,7 +34,10 @@ import static java.util.Map.entry;
  */
 public class AuditEntityListener implements PostInsertEventListener, PostUpdateEventListener, PostDeleteEventListener {
 
-    /** Entity class → permission catalog key. Entities not listed (tokens, readings, …) aren't audited. */
+    /**
+     * Entity class → permission catalog key, for entities written before {@link ApiResource}.
+     * Annotated entities are audited automatically; others (tokens, readings, …) aren't.
+     */
     private static final Map<String, String> RESOURCES = Map.ofEntries(
             entry("Farm", "farms"),
             entry("Field", "fields"),
@@ -138,7 +142,8 @@ public class AuditEntityListener implements PostInsertEventListener, PostUpdateE
 
     private static String resourceOf(Object entity) {
         Class<?> type = entity instanceof HibernateProxy proxy ? proxy.getHibernateLazyInitializer().getPersistentClass() : entity.getClass();
-        return RESOURCES.get(type.getSimpleName());
+        ApiResource annotated = type.getAnnotation(ApiResource.class);
+        return annotated != null ? annotated.value() : RESOURCES.get(type.getSimpleName());
     }
 
     private static Map<String, Object> snapshot(EntityPersister persister, Object[] state, EventSource session, String side) {
