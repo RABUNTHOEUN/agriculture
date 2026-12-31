@@ -18,7 +18,11 @@ public final class PermissionCatalog {
 
     public static final List<String> ACTIONS = List.of("read", "create", "update", "delete");
 
-    public record Resource(String key, String label, String group) {
+    /** {@code actions} defaults to all four; read-only resources (e.g. the audit log) list fewer. */
+    public record Resource(String key, String label, String group, List<String> actions) {
+        public Resource(String key, String label, String group) {
+            this(key, label, group, ACTIONS);
+        }
     }
 
     public static final List<Resource> RESOURCES = List.of(
@@ -44,11 +48,12 @@ public final class PermissionCatalog {
             new Resource("automations", "Automations", "IoT"),
             new Resource("users", "Users", "Administration"),
             new Resource("roles", "Roles & permissions", "Administration"),
+            new Resource("auditLogs", "Audit log", "Administration", List.of("read")),
             // Platform level: only the super admin manages organizations
             new Resource("organizations", "Organizations", "Platform"));
 
     public static final Set<String> ALL = RESOURCES.stream()
-            .flatMap(r -> ACTIONS.stream().map(a -> r.key() + ":" + a))
+            .flatMap(r -> r.actions().stream().map(a -> r.key() + ":" + a))
             .collect(Collectors.toCollection(LinkedHashSet::new));
 
     public static boolean isResource(String key) {
@@ -68,7 +73,7 @@ public final class PermissionCatalog {
     public static Set<String> organizationAdmin() {
         return RESOURCES.stream()
                 .filter(r -> !r.group().equals("Platform"))
-                .flatMap(r -> ACTIONS.stream().map(a -> r.key() + ":" + a))
+                .flatMap(r -> r.actions().stream().map(a -> r.key() + ":" + a))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
@@ -77,7 +82,7 @@ public final class PermissionCatalog {
         List<String> wanted = List.of(actions);
         return RESOURCES.stream()
                 .filter(r -> r.group().equals(group))
-                .flatMap(r -> wanted.stream().map(a -> r.key() + ":" + a))
+                .flatMap(r -> wanted.stream().filter(r.actions()::contains).map(a -> r.key() + ":" + a))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
@@ -86,7 +91,7 @@ public final class PermissionCatalog {
         List<String> wanted = List.of(actions);
         return RESOURCES.stream()
                 .filter(r -> isFarmDataGroup(r.group()))
-                .flatMap(r -> wanted.stream().map(a -> r.key() + ":" + a))
+                .flatMap(r -> wanted.stream().filter(r.actions()::contains).map(a -> r.key() + ":" + a))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 }

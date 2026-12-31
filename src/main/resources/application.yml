@@ -63,6 +63,9 @@ app:
     command-ttl: ${IOT_COMMAND_TTL:10m}
     # Sensor readings older than this are deleted daily
     retention-days: ${IOT_RETENTION_DAYS:365}
+  audit:
+    # Audit log entries older than this are deleted nightly
+    retention-days: ${AUDIT_RETENTION_DAYS:365}
 
 api:
   prefix: /api/v1

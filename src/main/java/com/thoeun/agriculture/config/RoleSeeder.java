@@ -72,6 +72,7 @@ public class RoleSeeder implements ApplicationRunner {
                 Role.ADMIN, PermissionCatalog.group("IoT", "read", "create", "update", "delete"),
                 Role.MANAGER, PermissionCatalog.group("IoT", "read", "create", "update"),
                 Role.VIEWER, PermissionCatalog.group("IoT", "read")));
+        grantOnce("2027-01-audit-log-permission", Map.of(Role.ADMIN, Set.of("auditLogs:read")));
     }
 
     private void grantOnce(String migrationId, Map<String, Set<String>> grants) {

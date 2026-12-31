@@ -1,5 +1,7 @@
 package com.thoeun.agriculture.services.role;
 
+import com.thoeun.agriculture.audit.AuditAction;
+import com.thoeun.agriculture.audit.AuditService;
 import com.thoeun.agriculture.dto.role.RoleRequest;
 import com.thoeun.agriculture.dto.role.RoleResponse;
 import com.thoeun.agriculture.exceptions.AlreadyExistsException;
@@ -21,6 +23,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -36,6 +39,7 @@ public class RoleService {
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
     private final OrganizationRepository organizationRepository;
+    private final AuditService auditService;
 
     @Transactional(readOnly = true)
     public List<RoleResponse> list(Long actingUserId) {
@@ -77,6 +81,7 @@ public class RoleService {
                 .permissions(permissions)
                 .organization(organization)
                 .build());
+        auditPermissions(role, permissions, Set.of());
         return RoleResponse.from(role, 0);
     }
 
@@ -102,12 +107,26 @@ public class RoleService {
         added.removeAll(role.getPermissions());
         requireHeldBy(actor, added);
 
+        Set<String> removed = new HashSet<>(role.getPermissions());
+        removed.removeAll(permissions);
+        auditPermissions(role, added, removed);
+
         role.setName(name);
         role.setDescription(trimToNull(request.description()));
         role.setPermissions(permissions);
         // Users' permissions are read from the database per request, so this applies immediately
         Role saved = roleRepository.save(role);
         return RoleResponse.from(saved, countUsers(actor, saved));
+    }
+
+    /** Permissions are a collection, which the entity audit listener doesn't see. */
+    private void auditPermissions(Role role, Set<String> added, Set<String> removed) {
+        if (added.isEmpty() && removed.isEmpty()) {
+            return;
+        }
+        Long organizationId = role.getOrganization() == null ? null : role.getOrganization().getOrganizationId();
+        auditService.event(AuditAction.PERMISSIONS_CHANGED, "roles", role.getRoleId(), role.getName(), organizationId,
+                Map.of("added", added.stream().sorted().toList(), "removed", removed.stream().sorted().toList()));
     }
 
     @Transactional

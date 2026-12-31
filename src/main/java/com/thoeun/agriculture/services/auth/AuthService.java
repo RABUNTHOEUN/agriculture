@@ -1,5 +1,7 @@
 package com.thoeun.agriculture.services.auth;
 
+import com.thoeun.agriculture.audit.AuditAction;
+import com.thoeun.agriculture.audit.AuditService;
 import com.thoeun.agriculture.dto.auth.AuthResponse;
 import com.thoeun.agriculture.dto.auth.ChangePasswordRequest;
 import com.thoeun.agriculture.dto.auth.LoginRequest;
@@ -38,6 +40,7 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -55,6 +58,7 @@ public class AuthService implements IAuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final RefreshTokenService refreshTokenService;
     private final AuthProperties properties;
+    private final AuditService auditService;
 
     /** Not final, so it is excluded from the Lombok constructor. */
     private String dummyHash;
@@ -82,6 +86,7 @@ public class AuthService implements IAuthService {
                 request.getFirstName(), request.getLastName(),
                 roleRepository.findByName(Role.ADMIN).map(Set::of).orElse(Set.of()), organization);
         log.info("Registered userId={}", user.getUserId());
+        auditService.userEvent(user, AuditAction.SIGN_UP, Map.of("organization", orgName));
         return issueTokens(user);
     }
 
@@ -126,19 +131,22 @@ public class AuthService implements IAuthService {
         if (found.isEmpty()) {
             // Same BCrypt cost as a real check, so response time doesn't reveal which usernames exist
             passwordMatches(request.getPassword(), dummyHash);
+            auditService.unknownLogin(identifier);
             throw new BadCredentialsException(INVALID_CREDENTIALS);
         }
 
         User user = found.get();
         if (user.isLocked()) {
+            auditService.userEvent(user, AuditAction.LOGIN_FAILED, Map.of("reason", "account locked"));
             throw new LockedException("Account is temporarily locked after too many failed attempts. Try again later.");
         }
         if (!passwordMatches(request.getPassword(), user.getPassword())) {
-            recordFailedAttempt(user);
+            recordFailedAttempt(user, "wrong password");
             throw new BadCredentialsException(INVALID_CREDENTIALS);
         }
         // Checked only after the password, so status isn't revealed to someone guessing
         if (!user.canSignIn()) {
+            auditService.userEvent(user, AuditAction.LOGIN_FAILED, Map.of("reason", user.isEnabled() ? "organization disabled" : "account disabled"));
             throw new DisabledException(user.isEnabled() ? "Your organization is disabled" : "Account is disabled");
         }
 
@@ -147,25 +155,28 @@ public class AuthService implements IAuthService {
             // password would grant a fresh batch of 2FA code guesses
             return new MfaChallengeResponse(true, jwtTokenProvider.generateMfaToken(user), List.of("totp", "recovery"));
         }
-        return completeLogin(user);
+        return completeLogin(user, "password");
     }
 
     /** Final step of every successful sign-in (password, password + 2FA, or passkey). */
     @Transactional
-    public AuthResponse completeLogin(User user) {
+    public AuthResponse completeLogin(User user, String method) {
         user.setFailedLoginAttempts(0);
         user.setLockedUntil(null);
         user.setLastLoginAt(Instant.now());
         log.info("Login success userId={}", user.getUserId());
+        auditService.userEvent(user, AuditAction.LOGIN, Map.of("method", method));
         return issueTokens(user);
     }
 
-    public void recordFailedAttempt(User user) {
+    public void recordFailedAttempt(User user, String reason) {
+        auditService.userEvent(user, AuditAction.LOGIN_FAILED, Map.of("reason", reason));
         int attempts = user.getFailedLoginAttempts() + 1;
         if (attempts >= properties.maxFailedAttempts()) {
             user.setLockedUntil(Instant.now().plus(properties.lockDuration()));
             user.setFailedLoginAttempts(0);
             log.warn("Locked userId={} after {} failed login attempts", user.getUserId(), attempts);
+            auditService.userEvent(user, AuditAction.ACCOUNT_LOCKED, Map.of("failedAttempts", attempts));
         } else {
             user.setFailedLoginAttempts(attempts);
         }
@@ -186,7 +197,7 @@ public class AuthService implements IAuthService {
     @Override
     @Transactional
     public void logout(String refreshToken) {
-        refreshTokenService.revoke(refreshToken);
+        refreshTokenService.revoke(refreshToken).ifPresent(user -> auditService.userEvent(user, AuditAction.LOGOUT, null));
     }
 
     @Override
@@ -194,6 +205,7 @@ public class AuthService implements IAuthService {
     public void logoutAll(Long userId) {
         User user = getUser(userId);
         invalidateAllSessions(user);
+        auditService.userEvent(user, AuditAction.LOGOUT_ALL, null);
     }
 
     @Override
@@ -216,6 +228,7 @@ public class AuthService implements IAuthService {
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         invalidateAllSessions(user);
         log.info("Password changed userId={}", user.getUserId());
+        auditService.userEvent(user, AuditAction.PASSWORD_CHANGED, null);
         // Keep the caller signed in with fresh tokens
         return issueTokens(user);
     }

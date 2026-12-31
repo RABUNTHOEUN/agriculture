@@ -1,5 +1,7 @@
 package com.thoeun.agriculture.services.auth;
 
+import com.thoeun.agriculture.audit.AuditAction;
+import com.thoeun.agriculture.audit.AuditService;
 import com.thoeun.agriculture.dto.auth.AuthResponse;
 import com.thoeun.agriculture.dto.auth.TwoFactorSetupResponse;
 import com.thoeun.agriculture.dto.auth.TwoFactorStatusResponse;
@@ -32,6 +34,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Authenticator-app two-factor authentication: setup (QR), confirmation, recovery
@@ -53,6 +56,7 @@ public class TwoFactorService {
     private final SecretCipher secretCipher;
     private final JwtTokenProvider jwtTokenProvider;
     private final AuthService authService;
+    private final AuditService auditService;
 
     @Transactional(readOnly = true)
     public TwoFactorStatusResponse status(Long userId) {
@@ -91,6 +95,7 @@ public class TwoFactorService {
         user.setTotpEnabled(true);
         userRepository.save(user);
         log.info("2FA enabled userId={}", user.getUserId());
+        auditService.userEvent(user, AuditAction.TWO_FACTOR_ENABLED, null);
         return replaceRecoveryCodes(user);
     }
 
@@ -108,6 +113,7 @@ public class TwoFactorService {
         }
         clear(user);
         log.info("2FA disabled userId={}", user.getUserId());
+        auditService.userEvent(user, AuditAction.TWO_FACTOR_DISABLED, null);
     }
 
     @Transactional
@@ -119,6 +125,7 @@ public class TwoFactorService {
         if (!acceptTotp(user, code)) {
             throw new BadRequestException("Invalid code");
         }
+        auditService.userEvent(user, AuditAction.RECOVERY_CODES_REGENERATED, null);
         return replaceRecoveryCodes(user);
     }
 
@@ -150,10 +157,10 @@ public class TwoFactorService {
             throw new InvalidTokenException("Sign-in expired. Please enter your password again.");
         }
         if (!acceptCode(user, code)) {
-            authService.recordFailedAttempt(user);
+            authService.recordFailedAttempt(user, "wrong 2FA code");
             throw new BadCredentialsException("Invalid code");
         }
-        return authService.completeLogin(user);
+        return authService.completeLogin(user, "password + 2FA");
     }
 
     /** Admin escape hatch for users who lost their phone and recovery codes. */

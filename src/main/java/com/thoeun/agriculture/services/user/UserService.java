@@ -1,5 +1,7 @@
 package com.thoeun.agriculture.services.user;
 
+import com.thoeun.agriculture.audit.AuditAction;
+import com.thoeun.agriculture.audit.AuditService;
 import com.thoeun.agriculture.dto.user.CreateUserRequest;
 import com.thoeun.agriculture.dto.user.UserResponse;
 import com.thoeun.agriculture.exceptions.AlreadyExistsException;
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -51,6 +54,7 @@ public class UserService implements IUserService {
     private final RefreshTokenService refreshTokenService;
     private final TwoFactorService twoFactorService;
     private final PasskeyService passkeyService;
+    private final AuditService auditService;
 
     @Override
     @Transactional(readOnly = true)
@@ -99,6 +103,7 @@ public class UserService implements IUserService {
         Set<Role> roles = resolveGrantableRoles(actor, names, organization);
         User user = authService.createUser(request.getUsername(), request.getEmail(), request.getPassword(),
                 request.getFirstName(), request.getLastName(), roles, organization);
+        auditService.userEvent(user, AuditAction.ROLES_CHANGED, Map.of("from", List.of(), "to", roleNames(roles)));
         return UserResponse.from(user);
     }
 
@@ -141,7 +146,11 @@ public class UserService implements IUserService {
         if (losesSuperAdmin) {
             ensureNotLastSuperAdmin(user);
         }
+        List<String> before = roleNames(user.getRoles());
         user.setRoles(new HashSet<>(roles));
+        if (!before.equals(roleNames(roles))) {
+            auditService.userEvent(user, AuditAction.ROLES_CHANGED, Map.of("from", before, "to", roleNames(roles)));
+        }
         // Roles and permissions are read from the database on each request, so this applies immediately
         return UserResponse.from(userRepository.save(user));
     }
@@ -195,7 +204,12 @@ public class UserService implements IUserService {
         User user = getUser(userId);
         guardTarget(getUser(actingUserId), user);
         twoFactorService.reset(user);
+        auditService.userEvent(user, AuditAction.TWO_FACTOR_RESET, null);
         return UserResponse.from(user);
+    }
+
+    private static List<String> roleNames(Set<Role> roles) {
+        return roles.stream().map(Role::getName).sorted().toList();
     }
 
     /** Other organizations' users are invisible: 404, so their existence isn't revealed. */

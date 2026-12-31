@@ -75,9 +75,11 @@ public class RefreshTokenService {
 
     /** Revokes a single token if it exists; unknown tokens are ignored so logout is idempotent. */
     @Transactional
-    public void revoke(String raw) {
-        Optional<RefreshToken> token = refreshTokenRepository.findByTokenHash(hash(raw));
-        token.filter(t -> t.getRevokedAt() == null).ifPresent(t -> t.setRevokedAt(Instant.now()));
+    /** Revokes the token if it's still active, and returns its account (for the audit log). */
+    public Optional<User> revoke(String raw) {
+        Optional<RefreshToken> token = refreshTokenRepository.findByTokenHash(hash(raw)).filter(t -> t.getRevokedAt() == null);
+        token.ifPresent(t -> t.setRevokedAt(Instant.now()));
+        return token.map(RefreshToken::getUser);
     }
 
     @Transactional

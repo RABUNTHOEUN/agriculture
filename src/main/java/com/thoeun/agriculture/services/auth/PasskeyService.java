@@ -2,6 +2,8 @@ package com.thoeun.agriculture.services.auth;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.thoeun.agriculture.audit.AuditAction;
+import com.thoeun.agriculture.audit.AuditService;
 import com.thoeun.agriculture.dto.auth.AuthResponse;
 import com.thoeun.agriculture.dto.auth.PasskeyOptionsResponse;
 import com.thoeun.agriculture.dto.auth.PasskeyResponse;
@@ -42,6 +44,7 @@ import java.io.IOException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Passkeys (WebAuthn). Registration requires a signed-in user; sign-in is
@@ -61,6 +64,7 @@ public class PasskeyService {
     private final PasskeyCredentialRepository passkeyRepository;
     private final UserRepository userRepository;
     private final AuthService authService;
+    private final AuditService auditService;
     private final ObjectMapper objectMapper;
 
     @Transactional(readOnly = true)
@@ -127,6 +131,7 @@ public class PasskeyService {
                 .name(cleanName(name))
                 .build());
         log.info("Passkey registered userId={} passkeyId={}", userId, saved.getPasskeyId());
+        auditService.userEvent(user, AuditAction.PASSKEY_ADDED, Map.of("name", saved.getName()));
         return PasskeyResponse.from(saved);
     }
 
@@ -139,7 +144,9 @@ public class PasskeyService {
 
     @Transactional
     public void delete(Long userId, Long passkeyId) {
-        passkeyRepository.delete(getPasskey(userId, passkeyId));
+        PasskeyCredential passkey = getPasskey(userId, passkeyId);
+        passkeyRepository.delete(passkey);
+        auditService.userEvent(passkey.getUser(), AuditAction.PASSKEY_REMOVED, Map.of("name", passkey.getName()));
         log.info("Passkey deleted userId={} passkeyId={}", userId, passkeyId);
     }
 
@@ -181,7 +188,7 @@ public class PasskeyService {
         }
         passkey.setSignatureCount(result.getSignatureCount());
         passkey.setLastUsedAt(Instant.now());
-        return authService.completeLogin(user);
+        return authService.completeLogin(user, "passkey");
     }
 
     /** Deleted with the user or by an admin reset. */
