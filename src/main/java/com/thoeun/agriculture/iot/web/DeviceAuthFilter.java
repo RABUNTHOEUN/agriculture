@@ -13,6 +13,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -23,6 +24,7 @@ import java.io.IOException;
  * (no JWT), then runs the request inside the device's organization. Created in
  * SecurityConfig, not a {@code @Component}, so it only runs inside the security chain.
  */
+@Slf4j
 @RequiredArgsConstructor
 public class DeviceAuthFilter extends OncePerRequestFilter {
 
@@ -44,22 +46,22 @@ public class DeviceAuthFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String key = request.getHeader(HEADER);
         if (key == null || !key.startsWith(DeviceKeys.PREFIX) || key.length() > 100) {
-            reject(response, "Missing or malformed " + HEADER);
+            reject(request, response, key, "Missing or malformed " + HEADER);
             return;
         }
         // Root context here: the key decides which organization this is
         IotDevice device = devices.findByApiKeyHash(DeviceKeys.hash(key)).orElse(null);
         if (device == null) {
-            reject(response, "Unknown device key");
+            reject(request, response, key, "Unknown device key");
             return;
         }
         if (!device.isEnabled()) {
-            reject(response, "This device is disabled");
+            reject(request, response, key, "This device is disabled");
             return;
         }
         boolean orgActive = organizations.findById(device.getOrganizationId()).map(Organization::isActive).orElse(false);
         if (!orgActive) {
-            reject(response, "This device's organization is disabled");
+            reject(request, response, key, "This device's organization is disabled");
             return;
         }
         request.setAttribute(DEVICE_ID_ATTRIBUTE, device.getDeviceId());
@@ -71,7 +73,11 @@ public class DeviceAuthFilter extends OncePerRequestFilter {
         }
     }
 
-    private void reject(HttpServletResponse response, String message) throws IOException {
+    private void reject(HttpServletRequest request, HttpServletResponse response, String key, String message)
+            throws IOException {
+        // Only the key's first characters, which the dashboard shows too, never the whole secret
+        String shown = key == null ? "none" : key.substring(0, Math.min(key.length(), 12)) + "...";
+        log.warn("Device rejected (401): {}. Key {}, from {} {}", message, shown, request.getRemoteAddr(), request.getRequestURI());
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         objectMapper.writeValue(response.getOutputStream(), new ApiResponse(message, null));

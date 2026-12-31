@@ -9,6 +9,7 @@ import com.thoeun.agriculture.iot.service.IngestService;
 import com.thoeun.agriculture.response.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -22,6 +23,7 @@ import static org.springframework.http.HttpStatus.ACCEPTED;
  * POST /api/v1/device/commands/{id}/result   {"status":"SUCCEEDED","data":{"waterUsed":420}}
  * </pre>
  */
+@Slf4j
 @RestController
 @RequestMapping("${api.prefix}/device")
 @AllArgsConstructor
@@ -39,13 +41,23 @@ public class DeviceApiController {
 
     @GetMapping("/commands")
     public ResponseEntity<ApiResponse> commands(@RequestAttribute(DeviceAuthFilter.DEVICE_ID_ATTRIBUTE) Long deviceId) {
-        return ResponseEntity.ok(new ApiResponse("Success", commands.fetchPending(device(deviceId))));
+        IotDevice device = device(deviceId);
+        var pending = commands.fetchPending(device);
+        if (!pending.isEmpty()) {
+            log.info("Commands sent to {} (#{}): {}", device.getName(), deviceId,
+                    pending.stream().map(c -> "#" + c.commandId() + " " + c.action()).toList());
+        }
+        return ResponseEntity.ok(new ApiResponse("Success", pending));
     }
 
     @PostMapping("/commands/{commandId}/result")
     public ResponseEntity<ApiResponse> result(@RequestAttribute(DeviceAuthFilter.DEVICE_ID_ATTRIBUTE) Long deviceId,
                                               @PathVariable Long commandId, @Valid @RequestBody CommandResultRequest request) {
-        return ResponseEntity.ok(new ApiResponse("Recorded", commands.complete(device(deviceId), commandId, request)));
+        IotDevice device = device(deviceId);
+        var saved = commands.complete(device, commandId, request);
+        log.info("Command #{} on {} (#{}): {}{}", commandId, device.getName(), deviceId, request.status(),
+                request.message() == null || request.message().isBlank() ? "" : " - " + request.message());
+        return ResponseEntity.ok(new ApiResponse("Recorded", saved));
     }
 
     // Loaded in this request's session, inside the device's organization

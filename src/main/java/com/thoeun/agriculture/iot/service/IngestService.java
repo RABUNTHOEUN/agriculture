@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /** Receives readings from devices and runs them through alert and automation rules. */
 @Slf4j
@@ -41,6 +42,11 @@ public class IngestService {
     @Transactional
     public IngestResponse ingest(IotDevice device, IngestRequest request) {
         Instant now = Instant.now();
+        Instant lastSeen = device.getLastSeenAt();
+        if (lastSeen == null || lastSeen.isBefore(now.minus(properties.onlineWindow()))) {
+            log.info("Device connected: {} (#{}){}", device.getName(), device.getDeviceId(),
+                    lastSeen == null ? ", first time" : ", back after " + humanize(Duration.between(lastSeen, now)));
+        }
         device.setLastSeenAt(now);
         if (request.battery() != null) {
             device.setBatteryLevel(request.battery());
@@ -74,7 +80,19 @@ public class IngestService {
             queued += automations.evaluate(device, r.getMetric(), r.getValue());
         }
         int pending = commands.findByDeviceAndStatusOrderByCreatedAtAsc(device, CommandStatus.PENDING).size();
+        log.info("Readings from {} (#{}): {}{}{}{}", device.getName(), device.getDeviceId(),
+                saved.stream().map(r -> r.getMetric() + "=" + r.getValue() + (r.getUnit() == null ? "" : r.getUnit()))
+                        .collect(Collectors.joining(", ")),
+                request.rssi() == null ? "" : ", rssi " + request.rssi() + " dBm",
+                opened > 0 ? ", " + opened + " alert(s) opened" : "",
+                queued > 0 ? ", " + queued + " command(s) queued" : "");
         return new IngestResponse(saved.size(), opened, queued, pending);
+    }
+
+    private static String humanize(Duration d) {
+        if (d.toDays() > 0) return d.toDays() + " d";
+        if (d.toHours() > 0) return d.toHours() + " h";
+        return d.toMinutes() + " min";
     }
 
     // Daily at 02:30; scheduled tasks run as root, so this covers every organization

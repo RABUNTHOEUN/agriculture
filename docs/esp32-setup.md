@@ -21,6 +21,7 @@ Alert rules and automations run on the server whenever readings arrive.
 | ESP32 dev board (ESP32-WROOM-32 / DevKitC)      | Any ESP32 with Wi-Fi works                                  |
 | Capacitive soil moisture sensor v1.2 or v2.0    | Avoid the cheap resistive (fork) kind: it corrodes in weeks |
 | DHT22 (AM2302) temperature and humidity sensor  | Optional                                                    |
+| HC-SR04 ultrasonic sensor + 1 kΩ and 2 kΩ resistors | Optional: water level in a tank or well (section 7b) |
 | 1-channel 5 V relay module                      | Only for a controller that switches a pump or valve         |
 | USB cable (data, not charge-only), jumper wires |                                                             |
 | A 2.4 GHz Wi-Fi network                         | The ESP32 can't join 5 GHz networks                         |
@@ -40,6 +41,22 @@ Alert rules and automations run on the server whenever readings arrive.
 | Relay VCC          | 5V (VIN)                                                                   |
 | Relay GND          | GND                                                                        |
 | Relay IN           | GPIO 26                                                                    |
+| HC-SR04 VCC        | 5V (VIN)                                                                   |
+| HC-SR04 GND        | GND                                                                        |
+| HC-SR04 TRIG       | GPIO 5                                                                     |
+| HC-SR04 ECHO       | GPIO 18 **through a voltage divider** (see below)                          |
+
+**The HC-SR04's ECHO pin outputs 5 V, and ESP32 pins take at most 3.3 V.** Connecting it directly can damage the board over time. Use two resistors:
+
+```
+HC-SR04 ECHO ──[ 1 kΩ ]──┬── GPIO 18
+                         │
+                      [ 2 kΩ ]
+                         │
+                        GND
+```
+
+That gives 5 V × 2/3 ≈ 3.3 V. Two 1 kΩ in series work as the 2 kΩ. Or use an HC-SR04**P** / RCWL-1601, which runs on 3.3 V: power it from 3V3 and connect ECHO directly.
 
 Use GPIO 32–39 (ADC1) for analog sensors: ADC2 pins stop working while Wi-Fi is on. To use other pins, change `SOIL_PIN`, `DHT_PIN` and `RELAY_PIN` in the sketch.
 
@@ -49,6 +66,7 @@ Use GPIO 32–39 (ADC1) for analog sensors: ADC2 pins stop working while Wi-Fi i
 2. Add ESP32 support: **File → Preferences → Additional boards manager URLs**, add
    `https://espressif.github.io/arduino-esp32/package_esp32_index.json`.
    Then go to **Tools → Board → Boards Manager**, search **esp32**, and install **esp32 by Espressif Systems**.
+   Install version **3.x** or newer. The older 2.0.x tools are Intel-only, and on an Apple Silicon Mac (M1/M2/M3) uploads then fail with `Bad CPU type in executable`.
 3. Install the libraries (**Tools → Manage Libraries**):
    - **ArduinoJson** by Benoit Blanchon (version 7)
    - **DHT sensor library** by Adafruit (accept the prompt to also install **Adafruit Unified Sensor**)
@@ -70,6 +88,15 @@ Use GPIO 32–39 (ADC1) for analog sensors: ADC2 pins stop working while Wi-Fi i
 The ESP32 must reach the computer running the API.
 
 1. Start the API as usual (`./mvnw spring-boot:run` in `agriculture/`). It listens on all network interfaces on port 8080.
+   When it's ready, the console prints the address devices should use:
+
+   ```
+   API ready. For devices (ESP32), use one of these as API_URL:
+       http://10.81.152.22:8080/api/v1
+       On this computer only: http://localhost:8080/api/v1
+   ```
+
+   Copy the first line into `SECRET_API_URL` and skip step 2.
 2. Find the computer's local IP address:
    - macOS: `ipconfig getifaddr en0`
    - Windows: `ipconfig` (IPv4 Address)
@@ -185,6 +212,23 @@ Every capacitive sensor reads a little differently.
 
 For a pump, measure how many litres it delivers in one minute and set `PUMP_LITRES_PER_MINUTE`. That's how the device reports `waterUsed`.
 
+## 7b. Water tank level (HC-SR04)
+
+The HC-SR04 sends a ping down and times the echo off the water surface. The sketch turns that distance into a fill level and sends two metrics: `water_level` (%) and `water_distance` (cm, the raw measurement).
+
+1. Mount the sensor at the **top of the tank, facing straight down**, over open water. Keep it away from walls, pipes and the inlet, which echo too. Protect it from rain and splashes: it isn't waterproof. For a wet or dusty tank, a waterproof JSN-SR04T is a drop-in replacement.
+2. In `agc_device.ino`, check `#define HAS_TANK_SENSOR 1`. Set it to `0` if this board has no HC-SR04.
+3. Calibrate. Upload, open the Serial Monitor, and read the `[tank] distance … cm` lines:
+   - `TANK_EMPTY_CM`: the distance when the tank is empty, or simply the distance from the sensor to the bottom.
+   - `TANK_FULL_CM`: the distance when it's full. Keep it at least **20 cm**: the HC-SR04 can't measure closer than about 2 cm and is unreliable under 20, so mount the sensor above the overflow.
+4. Upload again. The device page shows **Water level** in %, and a chart over time.
+
+Examples of what you can set up on the dashboard:
+- **Alert:** *Water level below 20 %* → refill the tank before irrigation stops.
+- **Automation:** *when water level < 15 % → PUMP_OFF* on the pump controller, so the pump never runs dry. Or *when water level < 30 % → PUMP_ON* on a refill pump, and *above 90 % → PUMP_OFF*.
+
+In the Serial Monitor, `[tank] no echo` means wiring: check TRIG and ECHO aren't swapped, the sensor has 5 V, and the divider is right.
+
 ## 8. Upload and watch it connect
 
 1. Click **Upload**. If it hangs on _Connecting…_, hold the board's **BOOT** button until it starts writing.
@@ -195,7 +239,16 @@ For a pump, measure how many litres it delivers in one minute and set `PUMP_LITR
    [readings] moisture 41.3%, temp 29.4, hum 71.0 -> HTTP 202 {"message":"Accepted","data":{"accepted":3,...}}
    ```
 
-3. In the dashboard open **IoT → Devices**. The device is **Online**, and its page shows live readings and a history chart. The page refreshes every 10 seconds.
+3. In the **backend console** (where the API runs) you should see:
+
+   ```
+   Device connected: North field probe (#1), first time
+   Readings from North field probe (#1): soil_moisture=41.3%, temperature=29.4°C, humidity=71.0%, rssi -64 dBm
+   ```
+
+   Then a `Readings from …` line every minute. A device that was silent longer than the online window logs `Device connected … back after 2 h`. Commands log `Commands sent to …` and `Command #5 on …: SUCCEEDED`.
+   A rejected device logs a warning with the reason and the start of the key it sent, e.g. `Device rejected (401): Unknown device key. Key agc_dev_1AB4..., from 10.81.152.40`. Compare that prefix with the one on the device page.
+4. In the dashboard open **IoT → Devices**. The device is **Online**, and its page shows live readings and a history chart. The page refreshes every 10 seconds.
 
 ## 9. Alerts and automatic watering
 
@@ -216,6 +269,8 @@ Commands that aren't picked up within 10 minutes expire (change with `IOT_COMMAN
 
 | Symptom                                      | Likely cause                                                                                                            |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `esptool: Bad CPU type in executable` (exit status 126) | Apple Silicon Mac with the old esp32 2.0.x board package: update it to 3.x in Boards Manager, or install Rosetta (`softwareupdate --install-rosetta --agree-to-license`) |
+| Upload fails: `Unable to verify flash chip connection` / `No more data to read from the serial port` | Upload speed too fast for the cable or USB chip: **Tools → Upload Speed → 115200**. Also try holding **BOOT** during `Connecting…`, plugging in directly (no hub), another cable, or **Flash Mode → DIO** |
 | Stuck on `Connecting to …`                   | Wrong Wi-Fi name or password, or a 5 GHz-only network                                                                   |
 | `HTTP -1` / `connection refused`             | `API_URL` uses `localhost` (use the computer's IP), wrong IP or port, API not running, or a firewall blocking port 8080 |
 | `HTTP 401`                                   | Key wrong or rotated, device disabled, or its organization disabled                                                     |
